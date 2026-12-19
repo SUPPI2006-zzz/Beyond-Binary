@@ -6,6 +6,7 @@ import { SplitMark } from '../components/SplitMark'
 import { SegmentedMeter } from '../components/MotionPrimitives'
 import { FloatingScene } from '../components/FloatingScene'
 import { SkillUniverse } from '../components/SkillUniverse'
+import { StorytellingShowcase } from '../components/StorytellingShowcase'
 import { useMotionMode } from '../context/MotionContext'
 
 const SilkCanvas = lazy(() => import('../components/SilkCanvas'))
@@ -206,6 +207,11 @@ export default function LandingFoundation() {
         {/* Interactive Skill Universe Ecosystem */}
         <section id="skill-universe" className="py-16 md:py-20 scroll-mt-20">
           <SkillUniverse />
+        </section>
+
+        {/* Interactive 7-Scene GSAP Storytelling Showcase */}
+        <section id="how-it-works" className="py-14 border-t border-[var(--bb-border)] scroll-mt-20">
+          <StorytellingShowcase />
         </section>
 
         {/* Relocated Interactive Live Specimen Flow */}

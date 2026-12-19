@@ -21,6 +21,7 @@ import { MOTION_MODES, MOTION_MODE_LABELS } from '../animations/config'
 import { SplitMark } from '../components/SplitMark'
 import { PillIndicator, OriginMenu } from '../components/MotionPrimitives'
 import { BinaryMascot } from '../components/BinaryMascot'
+import { BrandIntro } from '../components/BrandIntro'
 import { SquashToggle } from '../components/InteractiveControls'
 
 const NAV_ITEMS = [
@@ -224,6 +225,7 @@ export function AppShell() {
         </div>
       )}
       <BinaryMascot />
+      <BrandIntro />
     </div>
   )
 }
