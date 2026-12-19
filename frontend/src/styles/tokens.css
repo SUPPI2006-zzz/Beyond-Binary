@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  /* Core Evidence Dossier pastel & neutral palette */
+  --bb-ice: #F1F7F7;
+  --bb-mist: #D5E5E5;
+  --bb-teal: #BDD7D8;
+  --bb-taupe: #DDD3D3;
+  --bb-blush: #F7CBCA;
+  --bb-slate: #5D6B6B;
+
+  /* Accessible ink variants (>= 4.5:1 on Ice, Mist, Teal, Blush, Taupe) */
+  --bb-ink: #242E2E;
+  --bb-ink-muted: #425050;
+  --bb-ink-subtle: #506060;
+
+  /* Semantic surfaces */
+  --bb-bg: var(--bb-ice);
+  --bb-surface: var(--bb-mist);
+  --bb-surface-elevated: #FFFFFF;
+  --bb-surface-muted: var(--bb-taupe);
+  --bb-surface-attention: var(--bb-blush);
+  --bb-border: var(--bb-teal);
+  --bb-border-strong: #8AA9AB;
+
+  /* Functional accents */
+  --bb-violet: #7257F5;
+  --bb-violet-ink: #FFFFFF;
+  --bb-emerald: #22C58B;
+  --bb-emerald-ink: #0D5E41;
+  --bb-coral: #FF795F;
+  --bb-coral-ink: #962E19;
+  --bb-lime: #CCFF00;
+  --bb-lime-ink: #242E2E;
+
+  /* Selective glass tokens */
+  --bb-glass-bg: rgba(241, 247, 247, 0.78);
+  --bb-glass-blur: 14px;
+  --bb-glass-border: rgba(189, 215, 216, 0.85);
+
+  /* Printed shadow (offset hard shadow, no soft blur) */
+  --bb-shadow-stamp: 4px 4px 0px rgba(36, 46, 46, 0.16);
+  --bb-radius: 4px;
+
+  /* Typography */
+  --bb-font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --bb-font-sans: 'Public Sans', system-ui, -apple-system, sans-serif;
+  --bb-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Focus ring */
+  --bb-focus: #7257F5;
+}
+
+[data-theme="dark"] {
+  --bb-bg: #161E1E;
+  --bb-surface: #1F2A2A;
+  --bb-surface-elevated: #253333;
+  --bb-surface-muted: #2B2A2A;
+  --bb-surface-attention: #3B2828;
+  --bb-border: #334748;
+  --bb-border-strong: #4A6668;
+
+  --bb-ink: #EEF4F4;
+  --bb-ink-muted: #C2D4D4;
+  --bb-ink-subtle: #9BB0B0;
+
+  --bb-violet: #8A73F8;
+  --bb-violet-ink: #FFFFFF;
+  --bb-emerald: #2ED499;
+  --bb-emerald-ink: #72F0C2;
+  --bb-coral: #FF8C75;
+  --bb-coral-ink: #FFB2A2;
+  --bb-lime: #CCFF00;
+  --bb-lime-ink: #161E1E;
+
+  --bb-glass-bg: rgba(22, 30, 30, 0.80);
+  --bb-glass-blur: 14px;
+  --bb-glass-border: rgba(51, 71, 72, 0.9);
+
+  --bb-shadow-stamp: 4px 4px 0px rgba(0, 0, 0, 0.45);
+  --bb-focus: #A594FA;
+}
+
+/* Balanced mode limits backdrop blur */
+[data-motion="balanced"] {
+  --bb-glass-blur: 6px;
+}
+
+/* Lite mode: solid surfaces, system font fallback, no paper grain */
+[data-motion="lite"] {
+  --bb-glass-bg: var(--bb-surface);
+  --bb-glass-blur: 0px;
+  --bb-font-serif: Georgia, 'Times New Roman', serif;
+  --bb-font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --bb-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body {
+  background-color: var(--bb-bg);
+  color: var(--bb-ink);
+  font-family: var(--bb-font-sans);
+  min-height: 100%;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Coordinated palette transition (instant in Lite) */
+[data-motion="immersive"] body,
+[data-motion="balanced"] body,
+[data-motion="immersive"] .bb-surface-transition,
+[data-motion="balanced"] .bb-surface-transition {
+  transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
+}
+
+/* Very light static paper grain SVG (< 1 KB), removed in Lite mode */
+[data-motion="immersive"] body,
+[data-motion="balanced"] body {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+}
+
+/* Evidence Dossier typography helpers */
+.font-editorial {
+  font-family: var(--bb-font-serif);
+  letter-spacing: -0.025em;
+}
+
+.font-data {
+  font-family: var(--bb-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.bb-label-caps {
+  font-family: var(--bb-font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--bb-ink-muted);
+}
+
+.bb-rule {
+  border-color: var(--bb-border);
+}
+
+.bb-glass {
+  background-color: var(--bb-glass-bg);
+  border: 1px solid var(--bb-glass-border);
+  backdrop-filter: blur(var(--bb-glass-blur));
+  -webkit-backdrop-filter: blur(var(--bb-glass-blur));
+}
+
+[data-motion="lite"] .bb-glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.bb-dossier-card {
+  border: 1px solid var(--bb-border-strong);
+  border-radius: var(--bb-radius);
+  box-shadow: var(--bb-shadow-stamp);
+  background-color: var(--bb-surface-elevated);
+}
+
+.bb-double-rule {
+  border: 1px solid var(--bb-border-strong);
+  outline: 1px solid var(--bb-border);
+  outline-offset: 3px;
+}
+
+/* Accessible visible focus rings */
+:focus-visible {
+  outline: 2px solid var(--bb-focus);
+  outline-offset: 2px;
+}

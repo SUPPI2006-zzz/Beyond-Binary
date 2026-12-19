@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Beyond Binary — Ability beyond credentials</title>
+    <script>
+      (function () {
+        try {
+          var savedTheme = localStorage.getItem('bb_theme');
+          var theme = savedTheme === 'dark' || savedTheme === 'light'
+            ? savedTheme
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.dataset.theme = theme;
+
+          var savedMode = localStorage.getItem('bb_motion_mode');
+          var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var mode = (savedMode === 'immersive' || savedMode === 'balanced' || savedMode === 'lite')
+            ? savedMode
+            : (prefersReduced ? 'lite' : 'balanced');
+          document.documentElement.dataset.motion = mode;
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+          document.documentElement.dataset.motion = 'balanced';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
