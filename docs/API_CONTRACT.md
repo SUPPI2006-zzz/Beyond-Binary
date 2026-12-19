@@ -197,6 +197,38 @@ GET /api/verify/CRED-2c8eca0a6f0de8a4
 {"data":{"credential_id":"CRED-2c8eca0a6f0de8a4","evidence_count":2,"issued_at":"2026-12-19T21:32:00+00:00","issuer_id":"beyond-binary-issuer","learner_id":"L050","proficiency_level":2,"public_key_id":"bb-issuer-ed25519-v1","signature_valid":true,"skill_id":"S01","skill_name":"Python","status":"valid_and_active","valid":true}}
 ~~~
 
+## Implemented Recruitment, Matching & Skill Demand Endpoints (Phase 6)
+
+All recruitment data is explicitly labeled fictional demonstration data (`is_fictional_demo: true`). Candidate discovery respects learner sharing consent (`discoverable`) and supports blind-review mode (`blind_review=true`).
+
+| Method and path under /api | Purpose |
+|---|---|
+| GET /jobs | List/filter fictional job postings (`role_id`, `skill_id`, `location`, `work_mode`, `employment_type`, `status`, `q`) |
+| POST /jobs | Create a job posting for an existing mock recruiter |
+| GET /jobs/{id} | Retrieve posting details and requirements |
+| PATCH /jobs/{id} | Edit posting (owning recruiter only) |
+| DELETE /jobs/{id} | Archive posting (owning recruiter only) |
+| GET /jobs/{id}/candidates | Ranked consenting candidates (`blind_review`, `active_credentials_only`, `min_score`) |
+| POST /recruiters/search | Inverted-index multi-skill candidate search |
+| POST /recruiters/query | Parse NL query or organizer query ID (`Q1`–`Q6`) into validated structured filters |
+| GET /learners/{id}/job-matches | Learner-side ranked job compatibility |
+| POST /jobs/{id}/apply | Submit job application (duplicate-protected) |
+| GET /learners/{id}/applications | Retrieve learner application history |
+| PATCH /applications/{id} | Update status (recruiter) or withdraw (learner) |
+| GET / POST /recruiters/{id}/shortlist | Retrieve or add shortlisted candidates |
+| DELETE /recruiters/{id}/shortlist/{entry_id} | Remove candidate from shortlist |
+| GET /analytics/skill-demand | Distinct-organization skill demand across all 32 skills |
+| GET /analytics/skill-demand/{skill_id} | Demand & supply detail for one skill |
+| PATCH /learners/{id}/sharing-preferences | Update learner `discoverable`, `blind_review`, and work preferences |
+
+### Recorded Phase 6 examples
+
+GET /api/analytics/skill-demand
+
+~~~json
+{"data":{"active_organizations_count":6,"active_postings_count":12,"scope":"demonstration_platform_demand","skills":[{"demand_score":50.0,"distinct_organizations_requiring":3,"skill_id":"S01"},{"demand_score":50.0,"distinct_organizations_requiring":3,"skill_id":"S05"}]}}
+~~~
+
 ## Proposed interfaces for later phases
 
 These routes are design contracts. Clients can use fixtures during parallel development. IDs are opaque strings unless the catalog format above applies. All request bodies are JSON except the upload. Successful creations return 201 and other successful calls return 200, wrapped in data. Collection routes use the catalog pagination envelope. Language values for application-generated content are en or kn. Times are UTC ISO 8601. Amounts are integer INR per year.

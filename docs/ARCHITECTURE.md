@@ -7,7 +7,7 @@ The Flask app factory creates a SQLAlchemy engine, initializes missing tables an
 | Responsibility | Tables |
 |---|---|
 | Identity and profiles | users, user_roles, learner_profiles, recruiter_profiles |
-| Catalog and recruiting | skills, skill_prerequisites, job_roles, job_requirements, job_postings, posting_requirements, recruiter_queries |
+| Catalog and recruiting | skills, skill_prerequisites, job_roles, job_requirements, organizations, job_postings, posting_requirements, learner_preferences, job_applications, recruiter_shortlists, recruiter_queries |
 | Claims and resume compatibility | claimed_skills, resume_analyses, resume_skills, resume_role_matches, ats_scores |
 | Organizer assessment material | assessment_questions, historical_attempts, descriptive_prompts, sample_answers, dataset_guides |
 | New practical work | assessment_sessions, assessment_assignments, assessment_attempts, assessment_feedback, demonstrated_evidence, skill_progression, learner_skill_profiles, integrity_flags |

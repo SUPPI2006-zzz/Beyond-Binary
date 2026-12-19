@@ -30,18 +30,45 @@ user_roles = table("user_roles", ref("user_id", "users"), field("role"),
                    CheckConstraint("role IN ('learner','recruiter','admin')"), UniqueConstraint("user_id", "role"))
 learners = table("learner_profiles", ref("user_id", "users", True), ref("target_role", "job_roles", True),
                  field("is_mock", Boolean), field("profile", JSON), UniqueConstraint("user_id"))
-recruiters = table("recruiter_profiles", ref("user_id", "users"), field("organization"), UniqueConstraint("user_id"))
+organizations = table("organizations", field("name"), field("industry"), field("location"),
+                      field("description"), field("is_fictional_demo", Boolean))
+recruiters = table("recruiter_profiles", ref("user_id", "users"),
+                   ref("org_id", "organizations", True),
+                   field("organization"), field("display_name"),
+                   field("is_mock", Boolean), UniqueConstraint("user_id"))
 prereqs = table("skill_prerequisites", ref("skill_id", "skills"), ref("requires", "skills"),
                 UniqueConstraint("skill_id", "requires"), CheckConstraint("skill_id <> requires"))
 claims = table("claimed_skills", ref("learner_id", "learner_profiles"), ref("skill_id", "skills"),
                UniqueConstraint("learner_id", "skill_id"))
 requirements = table("job_requirements", ref("role_id", "job_roles"), ref("skill_id", "skills"),
                      level("min_level"), UniqueConstraint("role_id", "skill_id"))
-postings = table("job_postings", ref("recruiter_id", "recruiter_profiles"), ref("role_id", "job_roles"),
-                 field("title"), field("salary_min", Integer), field("salary_max", Integer),
+postings = table("job_postings", ref("recruiter_id", "recruiter_profiles"),
+                 ref("org_id", "organizations", True), ref("role_id", "job_roles"),
+                 field("title"), field("description"), field("employment_type"),
+                 field("work_mode"), field("location"), field("experience_note"),
+                 field("salary_min", Integer), field("salary_max", Integer),
+                 field("currency"), field("salary_period"), field("status"),
+                 field("is_fictional_demo", Boolean),
                  CheckConstraint("salary_min >= 0 AND salary_max >= salary_min"))
 posting_skills = table("posting_requirements", ref("posting_id", "job_postings"), ref("skill_id", "skills"),
-                       level("min_level"), UniqueConstraint("posting_id", "skill_id"))
+                       level("min_level"), field("requirement_type"),
+                       UniqueConstraint("posting_id", "skill_id"))
+learner_preferences = table("learner_preferences", ref("learner_id", "learner_profiles"),
+                            field("discoverable", Boolean), field("blind_review", Boolean),
+                            Column("expected_salary_min", Integer, nullable=True),
+                            Column("expected_salary_max", Integer, nullable=True),
+                            field("preferred_locations", JSON), field("work_modes", JSON),
+                            field("employment_types", JSON), field("languages", JSON),
+                            UniqueConstraint("learner_id"))
+job_applications = table("job_applications", ref("posting_id", "job_postings"),
+                         ref("learner_id", "learner_profiles"), field("status"),
+                         Column("cover_note", Text, nullable=True),
+                         Column("recruiter_notes", Text, nullable=True),
+                         UniqueConstraint("posting_id", "learner_id"))
+recruiter_shortlists = table("recruiter_shortlists", ref("recruiter_id", "recruiter_profiles"),
+                             ref("posting_id", "job_postings"), ref("learner_id", "learner_profiles"),
+                             Column("notes", Text, nullable=True),
+                             UniqueConstraint("recruiter_id", "posting_id", "learner_id"))
 resumes = table("resume_analyses", ref("learner_id", "learner_profiles"),
                 field("document_fingerprint", String(64), index=True),
                 field("source_type"), field("language"),

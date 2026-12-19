@@ -289,3 +289,41 @@ def build_credential_rag_context(conn: Connection, *, learner_id: str) -> dict[s
         "credential_eligibility": elig,
         "issued_credentials": active_creds,
     }
+
+
+def build_recruitment_rag_context(conn: Connection, *, learner_id: str) -> dict[str, Any] | None:
+    """Extend authorized RAG context with job postings, skill demand, and applications."""
+    base = build_credential_rag_context(conn, learner_id=learner_id)
+    if base is None:
+        return None
+
+    active_jobs = [
+        dict(r)
+        for r in conn.execute(
+            select(
+                db.postings.c.id.label("job_id"),
+                db.postings.c.title,
+                db.postings.c.role_id,
+                db.postings.c.location,
+                db.postings.c.work_mode,
+                db.postings.c.salary_min,
+                db.postings.c.salary_max,
+            )
+            .where(db.postings.c.status == "active")
+            .order_by(db.postings.c.id)
+            .limit(20)
+        ).mappings()
+    ]
+    apps = [
+        dict(r)
+        for r in conn.execute(
+            select(db.job_applications.c.id, db.job_applications.c.posting_id, db.job_applications.c.status)
+            .where(db.job_applications.c.learner_id == learner_id)
+        ).mappings()
+    ]
+    return {
+        **base,
+        "context_type": "authorized_learner_full_career_context",
+        "available_demo_jobs": active_jobs,
+        "applications": apps,
+    }
