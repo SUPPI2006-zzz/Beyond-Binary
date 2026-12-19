@@ -7,6 +7,7 @@ import {
 import { SplitMark } from './SplitMark'
 import { useMotionMode } from '../context/MotionContext'
 import { useTheme } from '../context/ThemeContext'
+import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 
 const SolarSystemCanvas = lazy(() => import('./SolarSystemCanvas'))
@@ -65,6 +66,7 @@ function enrichNodes(raw) {
 export function SkillUniverse() {
   const { mode } = useMotionMode()
   const { theme } = useTheme()
+  const { isAuthenticated, profile } = useAuth()
   const isDark = theme === 'dark'
 
   const [rawNodes, setRawNodes] = useState(FALLBACK_NODES)
@@ -85,27 +87,71 @@ export function SkillUniverse() {
 
   useEffect(() => {
     let active = true
-    apiRequest('/skills')
-      .then((res) => {
+    const loadData = async () => {
+      try {
+        const res = await apiRequest('/skills')
         if (!active || !res?.data?.length) return
         const sample = res.data.slice(0, 10)
-        const mapped = sample.map((s, idx) => ({
-          id: s.skill_id || s.id,
-          name: s.name || s.skill_name || s.id,
-          category: s.category || 'Core',
-          level: idx % 4 === 0 ? 3 : idx % 3 === 0 ? 2 : idx % 2 === 0 ? 1 : 0,
-          state: idx % 4 === 0 ? 'confirmed' : idx % 3 === 0 ? 'provisional' : 'missing',
-          deps: s.prerequisites || (idx > 2 ? [sample[0].skill_id || sample[0].id] : []),
-        }))
+
+        let learnerSkillMap = null
+        if (isAuthenticated && profile?.learner_id) {
+          try {
+            const pRes = await apiRequest(`/learners/${profile.learner_id}/skills`)
+            const records = pRes?.data?.demonstrated_skills || pRes?.data?.skills || pRes?.data || []
+            if (Array.isArray(records)) {
+              learnerSkillMap = Object.fromEntries(
+                records.map((r) => [r.skill_id || r.id, r])
+              )
+            }
+          } catch {
+            learnerSkillMap = {}
+          }
+        }
+
+        const mapped = sample.map((s, idx) => {
+          const sid = s.skill_id || s.id
+          if (learnerSkillMap !== null) {
+            const rec = learnerSkillMap[sid]
+            const confirmedLevel = Number(rec?.confirmed_level ?? rec?.demonstrated_level ?? rec?.proficiency_level ?? 0)
+            const provisionalLevel = Number(rec?.provisional_level ?? 0)
+            const state = confirmedLevel > 0 ? 'confirmed' : provisionalLevel > 0 ? 'provisional' : 'missing'
+            return {
+              id: sid,
+              name: s.name || s.skill_name || sid,
+              category: s.category || 'Core',
+              level: confirmedLevel || provisionalLevel || 0,
+              evidenceCount: Number(rec?.evidence_count ?? 0),
+              state,
+              deps: s.prerequisites || [],
+            }
+          }
+
+          return {
+            id: sid,
+            name: s.name || s.skill_name || sid,
+            category: s.category || 'Core',
+            level: idx % 4 === 0 ? 3 : idx % 3 === 0 ? 2 : idx % 2 === 0 ? 1 : 0,
+            evidenceCount: 0,
+            state: idx % 4 === 0 ? 'confirmed' : idx % 3 === 0 ? 'provisional' : 'missing',
+            deps: s.prerequisites || (idx > 2 ? [sample[0].skill_id || sample[0].id] : []),
+          }
+        })
+
+        if (!active) return
         setRawNodes(mapped)
         setSelected(mapped[0])
-        setSourceLabel('Live /api/skills taxonomy (demo proficiency state)')
-      })
-      .catch(() => {
+        setSourceLabel(
+          learnerSkillMap !== null
+            ? 'Your authenticated persisted skill profile'
+            : 'Live /api/skills taxonomy (demo proficiency state)'
+        )
+      } catch {
         // Retain honest labeled fallback preview
-      })
+      }
+    }
+    loadData()
     return () => { active = false }
-  }, [])
+  }, [isAuthenticated, profile])
 
   const categories = useMemo(() => {
     const set = new Set(['All'])
@@ -123,9 +169,13 @@ export function SkillUniverse() {
     return enrichNodes(base)
   }, [rawNodes, categoryFilter, searchQuery])
 
-  const activeNode = selected === 'CORE'
-    ? 'CORE'
-    : (selected || filteredNodes[0] || null)
+  const activeNode = useMemo(() => {
+    if (selected === 'CORE') return 'CORE'
+    if (selected && filteredNodes.some((n) => n.id === selected.id)) {
+      return filteredNodes.find((n) => n.id === selected.id)
+    }
+    return filteredNodes[0] || null
+  }, [selected, filteredNodes])
 
   const listFallback = (
     <div className="p-5 space-y-3 overflow-y-auto max-h-[460px]">
@@ -363,11 +413,17 @@ export function SkillUniverse() {
                 {(activeNode.deps || []).length > 0 ? activeNode.deps.join(', ') : 'None (root skill)'}
               </div>
               <div className="flex flex-wrap gap-2 pt-2">
-                <Link to="/assessment" className="bb-btn-cobalt inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold no-underline">
+                <Link
+                  to={`/assessment?skill_id=${encodeURIComponent(activeNode.id)}`}
+                  className="bb-btn-cobalt inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold no-underline"
+                >
                   <span>Start Assessment</span>
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
-                <Link to="/roadmap" className="bb-btn-titanium inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold no-underline">
+                <Link
+                  to={`/roadmap?skill_id=${encodeURIComponent(activeNode.id)}`}
+                  className="bb-btn-titanium inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold no-underline"
+                >
                   <span>View Roadmap</span>
                 </Link>
               </div>
