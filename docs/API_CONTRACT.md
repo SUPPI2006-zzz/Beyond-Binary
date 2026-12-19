@@ -252,6 +252,20 @@ GET /api/chat/status
 {"data":{"embedding_provider":{"configured":false,"embedding_model":null,"provider":null},"generation_provider":{"configured":false,"generation_model":null,"provider":null},"live_ai_generation_status":"pending_api_key_configuration","live_embedding_status":"pending_api_key_configuration","retrieval_mode":"lexical_tfidf_fallback"}}
 ~~~
 
+## Implemented Auth, RBAC & CEO Admin Endpoints (Phase 9)
+
+All `/api/admin/*` endpoints require a verified Supabase Bearer JWT with server-managed `role=admin` **and** MFA assurance `aal2`. Rate limit is 40 requests/minute per IP.
+
+| Method and path under /api | Access | Purpose |
+|---|---|---|
+| POST /auth/validate-registration | Public | Strict validation (`email-validator`, 12+ char passphrase, privacy consent, blocks self-assigned `admin`) |
+| POST /auth/session-event | Authenticated | Deduplicated login/access/logout event recording |
+| GET /admin/overview | Admin (`aal2`) | Real account metrics, DAU/MAU, platform activity, AI status, DB health |
+| GET /admin/users | Admin (`aal2`) | Search, paginate, and filter accounts |
+| PATCH /admin/users/{user_id} | Admin (`aal2`) | Suspend/restore/approve recruiter/update role (protects final active admin + logs audit record) |
+| GET /admin/activity | Admin (`aal2`) | Recent registration & login activity feed (protected 30s polling) |
+| GET /admin/audit-logs | Admin (`aal2`) | Immutable administrative audit logs |
+
 ## Proposed interfaces for later phases
 
 These routes are design contracts. Clients can use fixtures during parallel development. IDs are opaque strings unless the catalog format above applies. All request bodies are JSON except the upload. Successful creations return 201 and other successful calls return 200, wrapped in data. Collection routes use the catalog pagination envelope. Language values for application-generated content are en or kn. Times are UTC ISO 8601. Amounts are integer INR per year.

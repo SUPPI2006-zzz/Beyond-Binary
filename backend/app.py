@@ -5,6 +5,7 @@ from flask_limiter.util import get_remote_address
 from werkzeug.exceptions import HTTPException
 from backend.config import database_url
 from backend.models.schema import connect, metadata
+from backend.routes.admin_auth import admin_auth_api
 from backend.routes.assessments import assessments_api
 from backend.routes.catalog import api
 from backend.routes.chat import chat_api
@@ -28,6 +29,7 @@ def create_app(url=None):
     limiter.limit("60 per minute")(credentials_api)
     limiter.limit("60 per minute")(recruitment_api)
     limiter.limit("30 per minute")(chat_api)
+    limiter.limit("40 per minute")(admin_auth_api)
     app.register_blueprint(api)
     app.register_blueprint(resumes_api)
     app.register_blueprint(assessments_api)
@@ -35,14 +37,22 @@ def create_app(url=None):
     app.register_blueprint(credentials_api)
     app.register_blueprint(recruitment_api)
     app.register_blueprint(chat_api)
+    app.register_blueprint(admin_auth_api)
 
     @app.after_request
     def headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        if os.getenv("BEYOND_BINARY_ENV", "development").lower() == "production":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         response.vary.add("Origin")
         if request.headers.get("Origin") in origins:
             response.headers["Access-Control-Allow-Origin"] = request.headers["Origin"]
             response.headers["Access-Control-Allow-Methods"] = "GET, HEAD, POST, PATCH, DELETE, OPTIONS"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Issuer-Admin-Token, X-Request-Id"
         return response
 
     @app.errorhandler(HTTPException)

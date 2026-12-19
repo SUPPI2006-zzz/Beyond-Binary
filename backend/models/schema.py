@@ -197,8 +197,39 @@ fairness = table("fairness_results", ref("probe_id", "fairness_probes"), field("
 imports = table("dataset_imports", field("digest"))
 
 
+account_statuses = table("account_statuses",
+                         ref("user_id", "users"),
+                         field("email"),
+                         field("display_name"),
+                         field("role"),
+                         CheckConstraint("role IN ('learner','recruiter','admin')"),
+                         field("status"),
+                         CheckConstraint("status IN ('active','suspended','pending_approval')"),
+                         field("email_verified", Boolean),
+                         Column("last_login_at", DateTime(timezone=True), nullable=True),
+                         field("is_mock", Boolean),
+                         UniqueConstraint("user_id"))
+auth_events = table("auth_events",
+                    Column("user_id", String, nullable=True, index=True),
+                    field("event_key", unique=True),
+                    field("event_type"),
+                    field("outcome"),
+                    Column("correlation_id", String, nullable=True),
+                    field("metadata_json", JSON))
+admin_audit_logs = table("admin_audit_logs",
+                         field("actor_id", index=True),
+                         field("action"),
+                         Column("target_id", String, nullable=True),
+                         field("outcome"),
+                         field("correlation_id"),
+                         field("context_json", JSON))
+
+
 def connect(url):
-    engine = create_engine(url, hide_parameters=True)
+    kwargs = {"hide_parameters": True}
+    if url.startswith("postgresql"):
+        kwargs.update({"pool_pre_ping": True, "pool_size": 5, "max_overflow": 10, "pool_timeout": 15})
+    engine = create_engine(url, **kwargs)
     if engine.dialect.name == "sqlite":
         @event.listens_for(engine, "connect")
         def foreign_keys(connection, _):
