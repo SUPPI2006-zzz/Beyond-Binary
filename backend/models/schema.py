@@ -42,8 +42,23 @@ postings = table("job_postings", ref("recruiter_id", "recruiter_profiles"), ref(
                  CheckConstraint("salary_min >= 0 AND salary_max >= salary_min"))
 posting_skills = table("posting_requirements", ref("posting_id", "job_postings"), ref("skill_id", "skills"),
                        level("min_level"), UniqueConstraint("posting_id", "skill_id"))
-resumes = table("resume_analyses", ref("learner_id", "learner_profiles"), field("parser_version"))
-resume_skills = table("resume_skills", ref("resume_id", "resume_analyses"), ref("skill_id", "skills"), field("excerpt"))
+resumes = table("resume_analyses", ref("learner_id", "learner_profiles"),
+                field("document_fingerprint", String(64), index=True),
+                field("source_type"), field("language"),
+                ref("target_role_id", "job_roles", True),
+                field("parser_version"), field("algorithm_version"),
+                Column("overall_score", Float, CheckConstraint("overall_score IS NULL OR (overall_score BETWEEN 0 AND 100)"), nullable=True),
+                field("extracted_info", JSON),
+                Column("score_breakdown", JSON, nullable=True),
+                field("recommendations", JSON))
+resume_skills = table("resume_skills", ref("resume_id", "resume_analyses"), ref("skill_id", "skills"),
+                      field("status"), field("match_type"), field("excerpt"),
+                      UniqueConstraint("resume_id", "skill_id"))
+resume_role_matches = table("resume_role_matches", ref("resume_id", "resume_analyses"), ref("role_id", "job_roles"),
+                            field("score", Float), CheckConstraint("score BETWEEN 0 AND 100"),
+                            field("matched_skills", JSON), field("missing_skills", JSON),
+                            field("breakdown", JSON), field("recommendations", JSON),
+                            field("algorithm_version"), UniqueConstraint("resume_id", "role_id"))
 ats = table("ats_scores", ref("resume_id", "resume_analyses"), ref("posting_id", "job_postings"),
             field("score", Float), CheckConstraint("score BETWEEN 0 AND 100"), field("breakdown", JSON))
 questions = table("assessment_questions", ref("skill_id", "skills"), field("kind"), field("prompt"),

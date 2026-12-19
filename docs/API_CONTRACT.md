@@ -67,6 +67,40 @@ GET /api/resources?limit=1
 {"data":[{"cost":"free","data_use":"low","fictional":true,"id":"R001","kind":"practice set","language":"English","minutes":20,"skill_id":"S09","teaches_up_to_level":1,"title":"Software testing: common mistakes 1"}],"meta":{"has_more":true,"limit":1,"offset":0}}
 ~~~
 
+## Implemented Resume Intelligence & ATS Endpoints (Phase 2)
+
+All resume endpoints are restricted to synthetic mock learners (`is_mock = true`) and enforce `learner_id` ownership checks (preparing for Bearer token auth in later phases). Rate limit on resume endpoints is 30 requests/minute per IP. Maximum file upload size is 5 MB (413 if exceeded); allowed extensions are `.pdf`, `.docx`, `.txt` (415 otherwise).
+
+| Method and path under /api | Request | Response data |
+|---|---|---|
+| POST /resumes/analyze | `multipart/form-data`: `file`, `learner_id`, optional `target_role_id`, `language` (`en`\|`kn`), `weights` (JSON) | 201 (or 200 if duplicate) with `id`, `overall_score`, `extracted_skills` (`resume_claimed`), `extracted_info`, `score_breakdown`, `recommendations`, `rag_context` |
+| POST /resumes/analyze-text | JSON: `text`, `learner_id`, optional `target_role_id`, `language`, `weights` | Same compact envelope as `/resumes/analyze` (low-bandwidth alternative) |
+| GET /resumes/{id} | Query: `learner_id` (required), optional `language` | Stored resume analysis for the owning mock learner |
+| GET /learners/{id}/resumes | Query: `limit` (1..100), `offset` (0..) | Paginated analysis history for mock learner |
+| POST /resumes/{id}/match-role | JSON: `learner_id`, `role_id`, optional `language`, `weights` | Role-specific ATS compatibility breakdown, matched/missing skills, and recommended assessments |
+| GET /resumes/{id}/role-matches | Query: `learner_id` (required), optional `language` | Deterministically ranked compatibility across all 8 organizer job roles |
+| DELETE /resumes/{id} | Query or JSON: `learner_id` (required) | Deletes analysis and child skill/role match rows |
+
+### Recorded Phase 2 examples
+
+POST /api/resumes/analyze-text
+
+~~~json
+{"learner_id":"L001","target_role_id":"J01","text":"Summary\nJunior dev.\nSkills\nPython, SQL, Git, Debugging, Data structures\nProjects\n- Built Flask API and fixed 8 bugs with 30% faster queries.\nEducation\nB.E. CS"}
+~~~
+
+Response (`201 Created`):
+
+~~~json
+{"data":{"algorithm_version":"bb-ats-v1.0","created_at":"2026-12-19T21:15:00","document_fingerprint":"...","extracted_info":{"bullet_count":1,"education":["B.E. CS"],"programming_languages":["Python","SQL"],"projects":["- Built Flask API and fixed 8 bugs with 30% faster queries."],"sections_detected":["education","projects","skills","summary"],"technical_skills":["Python","Git and version control","SQL","Data structures","Debugging"],"word_count":27},"extracted_skills":[{"category":"Programming","excerpt":"...","match_type":"exact","name":"Python","skill_id":"S01","status":"resume_claimed"}],"id":"RA-fcee73fe25eb","language":"en","learner_id":"L001","overall_score":67.46,"parser_version":"bb-parser-v1.0","recommendations":[...],"score_breakdown":{"metric_name":"Beyond Binary Resume Compatibility Metric","overall_score":67.46},"source_type":"text","target_role_id":"J01"},"meta":{"duplicate":false}}
+~~~
+
+GET /api/resumes/RA-fcee73fe25eb/role-matches?learner_id=L001
+
+~~~json
+{"data":{"algorithm_version":"bb-ats-v1.0","learner_id":"L001","resume_id":"RA-fcee73fe25eb","role_matches":[{"overall_score":67.46,"rank":1,"role":{"id":"J01","title":"Junior Software Developer"}},{"overall_score":65.08,"rank":2,"role":{"id":"J08","title":"Backend Trainee"}}]}}
+~~~
+
 ## Proposed interfaces for later phases
 
 These routes are design contracts. Clients can use fixtures during parallel development. IDs are opaque strings unless the catalog format above applies. All request bodies are JSON except the upload. Successful creations return 201 and other successful calls return 200, wrapped in data. Collection routes use the catalog pagination envelope. Language values for application-generated content are en or kn. Times are UTC ISO 8601. Amounts are integer INR per year.

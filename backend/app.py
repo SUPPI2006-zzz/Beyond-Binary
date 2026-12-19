@@ -6,6 +6,7 @@ from werkzeug.exceptions import HTTPException
 from backend.config import database_url
 from backend.models.schema import connect, metadata
 from backend.routes.catalog import api
+from backend.routes.resumes import resumes_api
 
 
 def create_app(url=None):
@@ -14,9 +15,11 @@ def create_app(url=None):
     metadata.create_all(engine)
     app.extensions["database"] = engine
     origins = {v.strip() for v in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if v.strip() and v.strip() != "*"}
-    Limiter(get_remote_address, app=app, default_limits=["120 per minute"],
-            storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"), headers_enabled=True)
+    limiter = Limiter(get_remote_address, app=app, default_limits=["120 per minute"],
+                      storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"), headers_enabled=True)
+    limiter.limit("30 per minute")(resumes_api)
     app.register_blueprint(api)
+    app.register_blueprint(resumes_api)
 
     @app.after_request
     def headers(response):
@@ -24,7 +27,7 @@ def create_app(url=None):
         response.vary.add("Origin")
         if request.headers.get("Origin") in origins:
             response.headers["Access-Control-Allow-Origin"] = request.headers["Origin"]
-            response.headers["Access-Control-Allow-Methods"] = "GET, HEAD, OPTIONS"
+            response.headers["Access-Control-Allow-Methods"] = "GET, HEAD, POST, DELETE, OPTIONS"
         return response
 
     @app.errorhandler(HTTPException)

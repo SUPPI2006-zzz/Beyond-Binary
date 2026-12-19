@@ -1,4 +1,6 @@
 Flask>=3.1,<4
 Flask-Limiter>=4,<5
 SQLAlchemy>=2.0.40,<2.1
+pypdf>=5.0,<8
+python-docx>=1.1,<2
 pytest>=8.4,<10
