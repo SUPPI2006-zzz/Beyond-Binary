@@ -110,20 +110,63 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-12 md:px-8 space-y-6">
-      <div className="bb-hero-copy border-b border-[var(--bb-border)] pb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="bb-label-caps">Authentication · Supabase Auth</div>
-          <h1 className="font-editorial text-4xl font-semibold mt-1 text-[var(--bb-ink)]">
-            {tab === 'register' ? 'Create your dossier account' : tab === 'forgot' ? 'Recover access' : 'Sign in to Beyond Binary'}
-          </h1>
+    <div className="mx-auto max-w-5xl px-4 py-10 md:px-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 rounded-[18px] border border-[var(--bb-border)] overflow-hidden shadow-[var(--bb-shadow-depth)]">
+        {/* Left Animated Cobalt-to-Midnight Artwork Panel */}
+        <div
+          className="lg:col-span-5 relative p-8 flex flex-col justify-between min-h-[240px] lg:min-h-[560px] text-white overflow-hidden"
+          style={{ background: 'linear-gradient(155deg, #0B0B0B 0%, #0E1A40 54%, #0047FF 130%)' }}
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+            <div className="absolute -top-16 -right-16 h-64 w-64 rounded-full opacity-40" style={{ background: 'radial-gradient(circle, #7868F6 0%, transparent 70%)' }} />
+            <div className="absolute bottom-8 left-8 h-48 w-48 rounded-full opacity-35" style={{ background: 'radial-gradient(circle, #38D9FF 0%, transparent 70%)' }} />
+            <div className="absolute right-8 bottom-14 h-20 w-20 rotate-12 rounded-[12px] border border-white/25 bg-[#101522]/80" />
+            <div className="absolute right-20 bottom-24 h-6 w-6 rounded-full bg-[#CCFF00]" />
+          </div>
+
+          <div className="relative z-10 space-y-2">
+            <span className="bb-lime-chip rounded-[6px] px-2.5 py-1 text-[10px] uppercase tracking-wider">
+              Beyond Binary · Auth
+            </span>
+            <h2 className="font-editorial text-3xl font-bold leading-tight pt-2">
+              Proof-backed identity for learners &amp; teams.
+            </h2>
+            <p className="text-xs text-[#D9E2F5] leading-relaxed">
+              Protected by Supabase Auth, email confirmation, role-based access control, and Ed25519 digital credentials.
+            </p>
+          </div>
+
+          <div className="relative z-10 space-y-2 font-data text-[11px] text-[#E8EDF5]">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-[#CCFF00]" />
+              <span>Strict email &amp; 12+ char passphrase checks</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-[#38D9FF]" />
+              <span>Zero college-tier or demographic bias</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-[#7868F6]" />
+              <span>Recruiter accounts require approval</span>
+            </div>
+          </div>
         </div>
-        <SplitMark
-          state={isSupabaseConfigured ? 'verified' : 'provisional'}
-          showLabel
-          label={isSupabaseConfigured ? 'Supabase Configured' : 'Env Keys Pending (Demo Active)'}
-        />
-      </div>
+
+        {/* Right Form Panel */}
+        <div className="lg:col-span-7 bg-[var(--bb-surface)] p-6 md:p-8 space-y-6">
+          <div className="bb-hero-copy border-b border-[var(--bb-border)] pb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div className="bb-label-caps">Authentication · Supabase Auth</div>
+              <h1 className="font-editorial text-3xl font-bold mt-1 text-[var(--bb-ink)]">
+                {tab === 'register' ? 'Create your dossier account' : tab === 'forgot' ? 'Recover access' : 'Sign in to Beyond Binary'}
+              </h1>
+            </div>
+            <SplitMark
+              state={isSupabaseConfigured ? 'verified' : 'provisional'}
+              showLabel
+              label={isSupabaseConfigured ? 'Supabase Configured' : 'Env Keys Pending (Demo Active)'}
+            />
+          </div>
 
       {/* Mode Switcher */}
       <div className="inline-flex rounded-[6px] border border-[var(--bb-border)] p-1 bg-[var(--bb-surface)]">
@@ -441,6 +484,8 @@ export default function AuthPage() {
           </div>
         )}
       </form>
+        </div>
+      </div>
     </div>
   )
 }

@@ -228,7 +228,7 @@ export default function RecruiterPage() {
                   fontSize: '12px',
                 }}
               />
-              <Bar dataKey="orgs" fill="var(--bb-violet)" isAnimationActive={config.chartAnimations !== 'off'} radius={[0, 0, 0, 0]} />
+              <Bar dataKey="orgs" fill="var(--bb-cobalt)" isAnimationActive={config.chartAnimations !== 'off'} radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -5,6 +5,7 @@ import { ArrowRight, Briefcase, CheckCircle2, ShieldCheck, Layers, UserPlus, Log
 import { SplitMark } from '../components/SplitMark'
 import { SegmentedMeter } from '../components/MotionPrimitives'
 import { FloatingScene } from '../components/FloatingScene'
+import { SkillUniverse } from '../components/SkillUniverse'
 import { useMotionMode } from '../context/MotionContext'
 
 const SilkCanvas = lazy(() => import('../components/SilkCanvas'))
@@ -107,10 +108,10 @@ export default function LandingFoundation() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 md:px-8">
-      {/* Cinematic Asymmetric Hero */}
+      {/* Cinematic Electric Midnight Hero */}
       <section
         ref={heroRef}
-        className="relative overflow-hidden py-12 md:py-20 border-b border-[var(--bb-border)]"
+        className="bb-hero-surface relative overflow-hidden mt-4 px-5 py-12 md:px-10 md:py-16"
       >
         {/* Background Scene: Silk waves + floating opaque 3D objects */}
         {config.liquidSilkBg === 'full' && (
@@ -133,15 +134,9 @@ export default function LandingFoundation() {
               <span className="bb-label-caps">Evidence-First Skill Platform</span>
             </div>
 
-            <h1 className="font-editorial text-5xl sm:text-6xl md:text-7xl font-semibold leading-[0.98] text-[var(--bb-ink)]">
+            <h1 className="font-editorial text-5xl sm:text-6xl md:text-7xl font-bold leading-[1.02] text-[var(--bb-ink)]">
               Ability beyond{' '}
-              <span className="relative inline-block">
-                <span className="relative z-10">credentials.</span>
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-1 h-2.5 md:h-3 -z-0 bg-[var(--bb-lime)] opacity-85"
-                />
-              </span>
+              <span className="bb-gradient-text">credentials.</span>
             </h1>
 
             <p className="max-w-xl text-base md:text-lg text-[var(--bb-ink-muted)] leading-relaxed">
@@ -152,14 +147,14 @@ export default function LandingFoundation() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <MagneticCTA
                 to="/learner"
-                className="inline-flex items-center gap-2 rounded-[6px] bg-[var(--bb-cobalt)] px-5 py-3 text-sm font-medium text-[var(--bb-cobalt-ink)] no-underline hover:bg-[var(--bb-cobalt-hover)]"
+                className="bb-btn-cobalt inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold no-underline"
               >
                 <span>Open learner dossier</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </MagneticCTA>
               <MagneticCTA
                 to="/recruiter"
-                className="inline-flex items-center gap-2 rounded-[6px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface)] px-5 py-3 text-sm font-medium text-[var(--bb-ink)] no-underline hover:border-[var(--bb-cobalt)]"
+                className="bb-btn-titanium inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold no-underline"
               >
                 <Briefcase className="h-4 w-4" aria-hidden="true" />
                 <span>Recruiter portal</span>
@@ -284,6 +279,11 @@ export default function LandingFoundation() {
           </div>
         </motion.div>
       </section>
+
+      {/* Interactive Skill Universe Ecosystem */}
+      <div className="py-12">
+        <SkillUniverse />
+      </div>
 
       {/* Scroll-triggered 5-step interactive workflow grid */}
       <section aria-label="How evidence becomes proof" className="py-12 border-b border-[var(--bb-border)]">
