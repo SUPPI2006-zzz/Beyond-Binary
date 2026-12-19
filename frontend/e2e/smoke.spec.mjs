@@ -10,15 +10,15 @@ test('live full-stack browser smoke, theme/motion persistence, mobile layout, an
   await expect(page.getByRole('heading', { name: 'Ability beyond credentials.' })).toBeVisible()
   await page.screenshot({ path: 'test-results/landing-desktop.png', fullPage: true })
 
-  // 2. Toggle Dark Theme & verify persistence across reload
-  await page.getByRole('button', { name: /Switch to dark theme/i }).click()
+  // 2. Toggle Dark Theme via SquashToggle switch & verify persistence across reload
+  await page.locator('#nav-theme-toggle').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.screenshot({ path: 'test-results/landing-dark.png' })
 
   // Switch back to light for ledger screenshots
-  await page.getByRole('button', { name: /Switch to light theme/i }).click()
+  await page.locator('#nav-theme-toggle').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 
   // 3. Learner Dossier

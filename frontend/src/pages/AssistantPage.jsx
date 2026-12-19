@@ -3,6 +3,7 @@ import { Send } from 'lucide-react'
 import { api } from '../services/api'
 import { SplitMark } from '../components/SplitMark'
 import { ProgressButton, PillIndicator } from '../components/MotionPrimitives'
+import { HoldToConfirmButton } from '../components/InteractiveControls'
 import { useMotionMode } from '../context/MotionContext'
 import { motion, AnimatePresence } from 'motion/react'
 
@@ -207,7 +208,9 @@ export default function AssistantPage() {
           {sessions.slice(0, 5).map((s) => (
             <div key={s.session_id} className="flex items-center justify-between text-xs font-data border-b border-[var(--bb-border)] pb-1">
               <span>{s.title} ({s.session_id})</span>
-              <button type="button" onClick={() => handleDeleteSession(s.session_id)} className="text-[var(--bb-coral-ink)] cursor-pointer hover:underline">Delete</button>
+              <HoldToConfirmButton onConfirm={() => handleDeleteSession(s.session_id)}>
+                Hold to delete
+              </HoldToConfirmButton>
             </div>
           ))}
         </section>

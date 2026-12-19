@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { api } from '../services/api'
 import { SplitMark } from '../components/SplitMark'
+import { SquashToggle, HoldToConfirmButton } from '../components/InteractiveControls'
 import { useMotionMode } from '../context/MotionContext'
 
 export default function RecruiterPage() {
@@ -159,14 +160,8 @@ export default function RecruiterPage() {
                 <option key={j.id} value={j.id}>{j.id} — {j.title}</option>
               ))}
             </select>
-            <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
-              <input type="checkbox" checked={blindReview} onChange={(e) => setBlindReview(e.target.checked)} />
-              <span>Blind-review mode</span>
-            </label>
-            <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
-              <input type="checkbox" checked={activeCredsOnly} onChange={(e) => setActiveCredsOnly(e.target.checked)} />
-              <span>Active credentials only</span>
-            </label>
+            <SquashToggle id="rec-blind-toggle" checked={blindReview} onChange={setBlindReview} label="Blind-review" />
+            <SquashToggle id="rec-cred-toggle" checked={activeCredsOnly} onChange={setActiveCredsOnly} label="Active credentials only" />
           </div>
           {shortlistMsg && <span className="font-data text-xs text-[var(--bb-emerald-ink)]">{shortlistMsg}</span>}
         </div>
@@ -258,7 +253,9 @@ export default function RecruiterPage() {
               {shortlist.map((s) => (
                 <div key={s.id} className="flex items-center justify-between text-xs font-data border-b border-[var(--bb-border)] pb-1">
                   <span>{s.learner_id} → {s.posting_id}</span>
-                  <button type="button" onClick={() => handleRemoveShortlist(s.id)} className="text-[var(--bb-coral-ink)] cursor-pointer hover:underline">Remove</button>
+                  <HoldToConfirmButton onConfirm={() => handleRemoveShortlist(s.id)}>
+                    Hold to remove
+                  </HoldToConfirmButton>
                 </div>
               ))}
             </div>

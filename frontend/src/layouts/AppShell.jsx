@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { motion } from 'motion/react'
 import {
   Compass,
   LayoutDashboard,
@@ -12,43 +13,42 @@ import {
   Moon,
   SlidersHorizontal,
   X,
+  LogIn,
 } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
 import { useMotionMode } from '../context/MotionContext'
 import { MOTION_MODES, MOTION_MODE_LABELS } from '../animations/config'
 import { SplitMark } from '../components/SplitMark'
 import { PillIndicator, OriginMenu } from '../components/MotionPrimitives'
+import { SquashToggle } from '../components/InteractiveControls'
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dossier', short: 'Home', icon: Compass, code: '01' },
-  { to: '/learner', label: 'Learner', short: 'Learner', icon: LayoutDashboard, code: '02' },
-  { to: '/assessment', label: 'Assessment', short: 'Assess', icon: ClipboardCheck, code: '03' },
-  { to: '/roadmap', label: 'Roadmap', short: 'Roadmap', icon: Map, code: '04' },
-  { to: '/passport', label: 'Passport', short: 'Passport', icon: ShieldCheck, code: '05' },
-  { to: '/recruiter', label: 'Recruiter', short: 'Recruit', icon: Briefcase, code: '06' },
-  { to: '/assistant', label: 'Assistant', short: 'RAG', icon: MessageSquare, code: '07' },
+  { to: '/', label: 'Home', short: 'Home', icon: Compass },
+  { to: '/learner', label: 'Learner', short: 'Learner', icon: LayoutDashboard },
+  { to: '/assessment', label: 'Assess', short: 'Assess', icon: ClipboardCheck },
+  { to: '/roadmap', label: 'Roadmap', short: 'Roadmap', icon: Map },
+  { to: '/passport', label: 'Passport', short: 'Passport', icon: ShieldCheck },
+  { to: '/recruiter', label: 'Recruiter', short: 'Recruit', icon: Briefcase },
+  { to: '/assistant', label: 'Assistant', short: 'RAG', icon: MessageSquare },
 ]
 
 export function AppShell() {
   const { theme, toggleTheme } = useTheme()
-  const { mode, setMode, prefersReduced } = useMotionMode()
+  const { mode, setMode, config, prefersReduced } = useMotionMode()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const location = useLocation()
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bb-bg)] text-[var(--bb-ink)]">
-      {/* Top navigation bar — glass on Immersive/Balanced, solid in Lite */}
-      <header className="sticky top-0 z-40 bb-glass border-b border-[var(--bb-border)]">
+      {/* Solid opaque top navigation bar (no frosted/liquid glass) */}
+      <header className="sticky top-0 z-40 bb-solid-nav">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 md:px-8">
           <NavLink to="/" className="inline-flex items-center gap-2.5 text-[var(--bb-ink)] no-underline">
             <SplitMark state="verified" size={22} />
-            <div className="leading-none">
-              <div className="font-editorial text-lg font-semibold tracking-tight">Beyond Binary</div>
-              <div className="bb-label-caps text-[10px]">Evidence Dossier · CB26-038</div>
-            </div>
+            <span className="font-editorial text-lg font-semibold tracking-tight">Beyond Binary</span>
           </NavLink>
 
-          {/* Desktop navigation rail */}
+          {/* Clean desktop navigation rail without decorative numbering */}
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
               const active = item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
@@ -56,35 +56,43 @@ export function AppShell() {
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  className="relative inline-flex items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-sm font-medium text-[var(--bb-ink)] no-underline"
+                  className="relative inline-flex items-center rounded-[4px] px-3 py-1.5 text-sm font-medium text-[var(--bb-ink)] no-underline"
                 >
                   {active && <PillIndicator layoutId="desktop-nav-pill" />}
-                  <span className="relative z-10 font-data text-[10px] text-[var(--bb-ink-subtle)]">{item.code}</span>
                   <span className="relative z-10">{item.label}</span>
                 </NavLink>
               )
             })}
           </nav>
 
-          {/* Right controls: Theme & Motion Mode */}
+          {/* Right controls: Theme SquashToggle, Motion OriginMenu, Sign In */}
           <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-1.5 pr-1">
+              {theme === 'dark' ? <Moon className="h-3.5 w-3.5" aria-hidden="true" /> : <Sun className="h-3.5 w-3.5" aria-hidden="true" />}
+              <SquashToggle
+                id="nav-theme-toggle"
+                checked={theme === 'dark'}
+                onChange={() => toggleTheme()}
+                ariaLabel={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              />
+            </div>
+
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--bb-ink)] cursor-pointer hover:bg-[var(--bb-surface)]"
+              className="sm:hidden inline-flex items-center rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] p-1.5 text-xs cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="h-3.5 w-3.5" aria-hidden="true" /> : <Moon className="h-3.5 w-3.5" aria-hidden="true" />}
-              <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
             </button>
 
-            <OriginMenu triggerLabel={`Motion: ${MOTION_MODE_LABELS[mode].name}`} triggerIcon={SlidersHorizontal}>
+            <OriginMenu triggerLabel={MOTION_MODE_LABELS[mode].name} triggerIcon={SlidersHorizontal}>
               {(close) => (
                 <div className="space-y-1">
                   <div className="px-2 py-1 bb-label-caps">Motion Mode</div>
                   {prefersReduced && (
                     <div className="px-2 pb-1 text-[11px] text-[var(--bb-ink-muted)]">
-                      OS prefers-reduced-motion detected (Lite default).
+                      OS reduced-motion active (Lite default).
                     </div>
                   )}
                   {MOTION_MODES.map((m) => {
@@ -117,6 +125,14 @@ export function AppShell() {
               )}
             </OriginMenu>
 
+            <NavLink
+              to="/auth"
+              className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-violet)] px-3 py-1.5 text-xs font-medium text-white no-underline"
+            >
+              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Sign In</span>
+            </NavLink>
+
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -129,23 +145,30 @@ export function AppShell() {
         </div>
       </header>
 
-      {/* Main page content */}
+      {/* Main content with fast route crossfade */}
       <main id="main-content" className="flex-1 pb-20 lg:pb-8">
-        <Outlet />
+        <motion.div
+          key={location.pathname}
+          initial={mode === 'lite' ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: config.durationFast, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Outlet />
+        </motion.div>
       </main>
 
-      {/* Footer ledger rule */}
-      <footer className="hidden lg:block border-t border-[var(--bb-border)] py-4 px-8">
+      {/* Solid footer */}
+      <footer className="hidden lg:block border-t border-[var(--bb-border)] bg-[var(--bb-bg)] py-4 px-8">
         <div className="mx-auto flex max-w-7xl items-center justify-between text-xs text-[var(--bb-ink-muted)]">
           <span className="font-editorial">Beyond Binary — Ability beyond credentials.</span>
           <span className="font-data">Team CB26-038 · CodeBharat 2026 · Motion: {mode} · Theme: {theme}</span>
         </div>
       </footer>
 
-      {/* Mobile bottom navigation */}
+      {/* Solid opaque mobile bottom navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bb-glass border-t border-[var(--bb-border)] grid grid-cols-5 px-1 py-1.5"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bb-nav-bg)] border-t border-[var(--bb-border)] grid grid-cols-5 px-1 py-1.5"
       >
         {NAV_ITEMS.slice(0, 5).map((item) => {
           const Icon = item.icon
@@ -166,12 +189,12 @@ export function AppShell() {
         })}
       </nav>
 
-      {/* Collapsible secondary mobile drawer */}
+      {/* Solid opaque mobile drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex justify-end bg-black/30" role="dialog" aria-modal="true" aria-label="Navigation index">
+        <div className="fixed inset-0 z-50 lg:hidden flex justify-end bg-black/40" role="dialog" aria-modal="true" aria-label="Navigation index">
           <div className="w-72 bg-[var(--bb-bg)] border-l border-[var(--bb-border-strong)] p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between border-b border-[var(--bb-border)] pb-2">
-              <span className="bb-label-caps">Dossier Index</span>
+              <span className="bb-label-caps">Navigation</span>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
@@ -186,14 +209,14 @@ export function AppShell() {
                 key={item.to}
                 to={item.to}
                 onClick={() => setDrawerOpen(false)}
-                className="flex items-center justify-between border-b border-[var(--bb-border)] py-2 text-sm text-[var(--bb-ink)] no-underline"
+                className="border-b border-[var(--bb-border)] py-2 text-sm text-[var(--bb-ink)] no-underline"
               >
-                <span className="flex items-center gap-2">
-                  <span className="font-data text-xs text-[var(--bb-ink-subtle)]">{item.code}</span>
-                  <span>{item.label}</span>
-                </span>
+                {item.label}
               </NavLink>
             ))}
+            <NavLink to="/auth" onClick={() => setDrawerOpen(false)} className="py-2 text-sm font-semibold text-[var(--bb-violet)] no-underline">
+              Sign In / Register
+            </NavLink>
           </div>
         </div>
       )}

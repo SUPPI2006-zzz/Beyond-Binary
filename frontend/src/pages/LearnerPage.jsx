@@ -5,6 +5,7 @@ import { api } from '../services/api'
 import { EvidenceConstellation } from '../components/EvidenceConstellation'
 import { SplitMark } from '../components/SplitMark'
 import { ProgressButton, SegmentedMeter, SkeletonSwap } from '../components/MotionPrimitives'
+import { SquashToggle, HoldToConfirmButton } from '../components/InteractiveControls'
 import { useMotionMode } from '../context/MotionContext'
 import { motion } from 'motion/react'
 
@@ -348,7 +349,9 @@ export default function LearnerPage() {
               {resumeHistory.slice(0, 4).map((rh) => (
                 <div key={rh.id} className="flex items-center justify-between text-xs font-data border-b border-[var(--bb-border)] pb-1">
                   <span>{rh.id} · {rh.target_role_id || 'any'} · {rh.overall_score ?? '—'}</span>
-                  <button type="button" onClick={() => handleDeleteResume(rh.id)} className="text-[var(--bb-coral-ink)] cursor-pointer hover:underline">Delete</button>
+                  <HoldToConfirmButton onConfirm={() => handleDeleteResume(rh.id)}>
+                    Hold to delete
+                  </HoldToConfirmButton>
                 </div>
               ))}
             </div>
@@ -360,15 +363,19 @@ export default function LearnerPage() {
       <section className="space-y-4 border-t border-[var(--bb-border)] pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-editorial text-2xl font-semibold">Job Discovery & Applications</h2>
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" checked={discoverable} onChange={(e) => handleUpdateSharing(e.target.checked, blindReview)} />
-              <span>Discoverable to recruiters</span>
-            </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" checked={blindReview} onChange={(e) => handleUpdateSharing(discoverable, e.target.checked)} />
-              <span>Blind-review mode</span>
-            </label>
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            <SquashToggle
+              id="learner-discoverable"
+              checked={discoverable}
+              onChange={(val) => handleUpdateSharing(val, blindReview)}
+              label="Discoverable"
+            />
+            <SquashToggle
+              id="learner-blind"
+              checked={blindReview}
+              onChange={(val) => handleUpdateSharing(discoverable, val)}
+              label="Blind-review"
+            />
             {sharingMsg && <span className="font-data text-[11px] text-[var(--bb-emerald-ink)]">{sharingMsg}</span>}
           </div>
         </div>

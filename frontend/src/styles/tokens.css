@@ -34,13 +34,14 @@
   --bb-lime: #CCFF00;
   --bb-lime-ink: #242E2E;
 
-  /* Selective glass tokens */
-  --bb-glass-bg: rgba(241, 247, 247, 0.78);
-  --bb-glass-blur: 14px;
-  --bb-glass-border: rgba(189, 215, 216, 0.85);
+  /* Solid opaque surface tokens (no frosted/liquid glass or backdrop blur) */
+  --bb-nav-bg: #F1F7F7;
+  --bb-menu-bg: #FFFFFF;
+  --bb-panel-border: #8AA9AB;
 
   /* Printed shadow (offset hard shadow, no soft blur) */
   --bb-shadow-stamp: 4px 4px 0px rgba(36, 46, 46, 0.16);
+  --bb-shadow-depth: 0 18px 38px rgba(36, 46, 46, 0.14);
   --bb-radius: 4px;
 
   /* Typography */
@@ -74,23 +75,17 @@
   --bb-lime: #CCFF00;
   --bb-lime-ink: #161E1E;
 
-  --bb-glass-bg: rgba(22, 30, 30, 0.80);
-  --bb-glass-blur: 14px;
-  --bb-glass-border: rgba(51, 71, 72, 0.9);
+  --bb-nav-bg: #161E1E;
+  --bb-menu-bg: #1F2A2A;
+  --bb-panel-border: #4A6668;
 
   --bb-shadow-stamp: 4px 4px 0px rgba(0, 0, 0, 0.45);
+  --bb-shadow-depth: 0 18px 38px rgba(0, 0, 0, 0.48);
   --bb-focus: #A594FA;
 }
 
-/* Balanced mode limits backdrop blur */
-[data-motion="balanced"] {
-  --bb-glass-blur: 6px;
-}
-
-/* Lite mode: solid surfaces, system font fallback, no paper grain */
+/* Lite mode: system font fallback, no paper grain */
 [data-motion="lite"] {
-  --bb-glass-bg: var(--bb-surface);
-  --bb-glass-blur: 0px;
   --bb-font-serif: Georgia, 'Times New Roman', serif;
   --bb-font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --bb-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -143,16 +138,39 @@ body {
   border-color: var(--bb-border);
 }
 
-.bb-glass {
-  background-color: var(--bb-glass-bg);
-  border: 1px solid var(--bb-glass-border);
-  backdrop-filter: blur(var(--bb-glass-blur));
-  -webkit-backdrop-filter: blur(var(--bb-glass-blur));
-}
-
-[data-motion="lite"] .bb-glass {
+/* Solid opaque surface utility (replaces all frosted glass / backdrop blur) */
+.bb-glass,
+.bb-solid-panel {
+  background-color: var(--bb-menu-bg);
+  border: 1px solid var(--bb-panel-border);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+.bb-solid-nav {
+  background-color: var(--bb-nav-bg);
+  border-bottom: 1px solid var(--bb-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 3D Exploded Layer utilities */
+.bb-perspective {
+  perspective: 1100px;
+}
+
+.bb-preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.bb-button-ripple {
+  position: relative;
+  overflow: hidden;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+}
+
+.bb-button-ripple:active {
+  transform: scale(0.97);
 }
 
 .bb-dossier-card {
