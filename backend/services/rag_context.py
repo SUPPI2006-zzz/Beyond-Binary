@@ -256,3 +256,36 @@ def build_roadmap_rag_context(
         "gap_analysis": gap_report,
         "active_roadmap": roadmap_summary,
     }
+
+
+def build_credential_rag_context(conn: Connection, *, learner_id: str) -> dict[str, Any] | None:
+    """Extend authorized RAG context with credential eligibility & active credentials (never private keys)."""
+    from backend.services.credential_eligibility import evaluate_learner_eligibility
+
+    base = build_learner_rag_context(conn, learner_id=learner_id)
+    if base is None:
+        return None
+
+    elig = evaluate_learner_eligibility(conn, learner_id=learner_id)
+    active_creds = [
+        dict(r)
+        for r in conn.execute(
+            select(
+                db.credentials.c.id.label("credential_id"),
+                db.credentials.c.skill_id,
+                db.credentials.c.proficiency_level,
+                db.credentials.c.public_key_id,
+                db.verification.c.revoked,
+            )
+            .select_from(db.credentials.join(db.verification, db.credentials.c.id == db.verification.c.credential_id))
+            .where(db.credentials.c.learner_id == learner_id)
+            .order_by(db.credentials.c.issued_at.desc())
+        ).mappings()
+    ]
+
+    return {
+        **base,
+        "context_type": "authorized_learner_credential_passport_context",
+        "credential_eligibility": elig,
+        "issued_credentials": active_creds,
+    }

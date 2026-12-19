@@ -25,8 +25,9 @@ Local data lives in database/beyond_binary.sqlite3. Configure the process enviro
 - [Resume intelligence, ATS scoring & fairness](docs/RESUME_INTELLIGENCE.md)
 - [Adaptive multilingual AI assessment engine](docs/ASSESSMENT_ENGINE.md)
 - [Skill gap analysis, career matching & roadmaps](docs/SKILL_GAP_AND_ROADMAP.md)
+- [Digital skill passport & Ed25519 credentials](docs/DIGITAL_CREDENTIALS.md)
 - [Scope, source reconciliation and import counts](docs/PROJECT_SCOPE.md)
 
 The frontend directory reserves the requested layout for React and Vite. Frontend dependencies, model providers, credential signing and deployment belong to subsequent implementation milestones.
 
-Team development disclosure: Codex assisted with the foundation schema, import, API, tests and documentation. Runtime dependencies are Flask, SQLAlchemy, Flask-Limiter, pypdf and python-docx. Tests use pytest. The source data is the CodeBharat PS3 synthetic mock kit.
+Team development disclosure: Codex assisted with the foundation schema, import, API, tests and documentation. Runtime dependencies are Flask, SQLAlchemy, Flask-Limiter, pypdf, python-docx, cryptography, qrcode and pillow. Tests use pytest. The source data is the CodeBharat PS3 synthetic mock kit.

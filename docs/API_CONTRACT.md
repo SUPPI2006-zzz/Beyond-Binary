@@ -173,6 +173,30 @@ Response (`200 OK`):
 {"data":{"confirmed_readiness":0.0,"evidence_completeness_pct":0.0,"learner_id":"L030","metric_name":"Beyond Binary Readiness Estimate","provisional_readiness":0.0,"recommended_learning_sequence":["S01","S04","S05","S06","S07","S18","S32"],"requirements_satisfied":0,"total_requirements":7}}
 ~~~
 
+## Implemented Digital Credentials & Public Verification Endpoints (Phase 5)
+
+Issuance and learner passport routes are restricted to synthetic mock learners (`is_mock = true`). Public verification (`GET /api/verify/{id}`, `POST /api/verify`, `GET /api/issuer/public-keys`) is anonymous and rate-limited (`60/min`). Revocation requires `X-Issuer-Admin-Token`.
+
+| Method and path under /api | Request | Response data |
+|---|---|---|
+| GET /credentials/eligibility/{learner_id} | None | Per-skill eligibility, confirmed evidence counts, and missing requirements |
+| POST /credentials/issue | JSON: `learner_id`, `skill_id`, optional `expires_in_days`, `public_share_enabled` | 201 (or 200 if duplicate) with `credential_id`, `verification_url`, `signed_credential`, `printable_card` |
+| GET /learners/{id}/credentials | None | Digital skill passport (`verified_credentials`, `demonstrated_awaiting_eligibility`, `provisional_assessments`, `unverified_resume_claims`, `rag_context`) |
+| GET /credentials/{id}/download | None | Downloadable signed JSON (`Content-Disposition: attachment`) |
+| GET /credentials/{id}/qr | Query: `format` (`png`\|`svg`) | High-contrast QR image encoding public verification URL |
+| GET /verify/{id} | None | Public verification status (`valid_and_active`, `revoked`, `not_registered`, etc.) |
+| POST /verify | JSON: full signed credential | Independent verification of signature, schema, issuer key, expiration, and registry |
+| GET /issuer/public-keys | None | Active recognized issuer Ed25519 public keys |
+| POST /credentials/{id}/revoke | Header: `X-Issuer-Admin-Token`; JSON: `reason` | Marks credential revoked in registry |
+
+### Recorded Phase 5 examples
+
+GET /api/verify/CRED-2c8eca0a6f0de8a4
+
+~~~json
+{"data":{"credential_id":"CRED-2c8eca0a6f0de8a4","evidence_count":2,"issued_at":"2026-12-19T21:32:00+00:00","issuer_id":"beyond-binary-issuer","learner_id":"L050","proficiency_level":2,"public_key_id":"bb-issuer-ed25519-v1","signature_valid":true,"skill_id":"S01","skill_name":"Python","status":"valid_and_active","valid":true}}
+~~~
+
 ## Proposed interfaces for later phases
 
 These routes are design contracts. Clients can use fixtures during parallel development. IDs are opaque strings unless the catalog format above applies. All request bodies are JSON except the upload. Successful creations return 201 and other successful calls return 200, wrapped in data. Collection routes use the catalog pagination envelope. Language values for application-generated content are en or kn. Times are UTC ISO 8601. Amounts are integer INR per year.

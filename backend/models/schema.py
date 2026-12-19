@@ -127,9 +127,22 @@ readiness_history = table("readiness_history", ref("learner_id", "learner_profil
                           field("provisional_readiness", Float), field("evidence_completeness", Float),
                           field("requirements_satisfied", Integer), field("total_requirements", Integer),
                           field("trigger_event"), field("details", JSON))
-credentials = table("digital_credentials", ref("evidence_id", "demonstrated_evidence"), field("signed_payload"), field("signature"))
-verification = table("credential_verification", ref("credential_id", "digital_credentials"), field("public_key_id"),
-                     field("revoked", Boolean), UniqueConstraint("credential_id"))
+credentials = table("digital_credentials", ref("learner_id", "learner_profiles"),
+                    ref("skill_id", "skills"), ref("evidence_id", "demonstrated_evidence"),
+                    field("evidence_digest", String(64), index=True),
+                    level("proficiency_level"), field("schema_version"),
+                    field("public_key_id"), field("signed_payload", JSON),
+                    field("signature"), field("issued_at", DateTime(timezone=True)),
+                    Column("expires_at", DateTime(timezone=True), nullable=True),
+                    field("public_share_enabled", Boolean),
+                    UniqueConstraint("learner_id", "skill_id", "evidence_digest"))
+verification = table("credential_verification", ref("credential_id", "digital_credentials"),
+                     field("public_key_id"), field("revoked", Boolean),
+                     Column("revoked_at", DateTime(timezone=True), nullable=True),
+                     Column("revocation_reason", Text, nullable=True),
+                     UniqueConstraint("credential_id"))
+issuer_keys = table("issuer_public_keys", field("issuer_id"), field("algorithm"),
+                    field("public_key_pem"), field("status"))
 documents = table("rag_documents", field("source_uri", unique=True), field("body"), field("metadata_json", JSON))
 chunks = table("rag_chunks", ref("document_id", "rag_documents"), field("ordinal", Integer), field("body"),
                field("embedding", JSON), UniqueConstraint("document_id", "ordinal"))
