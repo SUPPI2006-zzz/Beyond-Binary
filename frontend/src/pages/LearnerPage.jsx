@@ -395,7 +395,7 @@ export default function LearnerPage() {
                       Withdraw ({existingApp.status})
                     </button>
                   ) : (
-                    <button type="button" onClick={() => handleApplyJob(job.id)} className="rounded-[4px] bg-[var(--bb-violet)] px-3 py-1 text-xs font-medium text-white cursor-pointer">
+                    <button type="button" onClick={() => handleApplyJob(job.id)} className="rounded-[4px] bg-[var(--bb-violet)] px-3 py-1 text-xs font-medium text-[var(--bb-violet-ink)] cursor-pointer">
                       Apply
                     </button>
                   )}

@@ -153,7 +153,7 @@ export default function AssistantPage() {
                       onClick={() => setActiveCitation(selected ? null : { ...c, msgId: m.id })}
                       className={`font-data text-[11px] px-2 py-0.5 rounded-[4px] border cursor-pointer ${
                         selected
-                          ? 'bg-[var(--bb-violet)] text-white border-[var(--bb-violet)]'
+                          ? 'bg-[var(--bb-violet)] text-[var(--bb-violet-ink)] border-[var(--bb-violet)]'
                           : 'border-[var(--bb-border-strong)] bg-[var(--bb-surface)]'
                       }`}
                     >

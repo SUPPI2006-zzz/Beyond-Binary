@@ -127,7 +127,7 @@ export function AppShell() {
 
             <NavLink
               to="/auth"
-              className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-violet)] px-3 py-1.5 text-xs font-medium text-white no-underline"
+              className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-violet)] px-3 py-1.5 text-xs font-medium text-[var(--bb-violet-ink)] no-underline"
             >
               <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Sign In</span>

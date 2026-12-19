@@ -2,46 +2,38 @@
 
 :root,
 [data-theme="light"] {
-  /* Core Evidence Dossier pastel & neutral palette */
-  --bb-ice: #F1F7F7;
-  --bb-mist: #D5E5E5;
-  --bb-teal: #BDD7D8;
-  --bb-taupe: #DDD3D3;
-  --bb-blush: #F7CBCA;
-  --bb-slate: #5D6B6B;
-
-  /* Accessible ink variants (>= 4.5:1 on Ice, Mist, Teal, Blush, Taupe) */
-  --bb-ink: #242E2E;
-  --bb-ink-muted: #425050;
-  --bb-ink-subtle: #506060;
-
-  /* Semantic surfaces */
-  --bb-bg: var(--bb-ice);
-  --bb-surface: var(--bb-mist);
+  /* Midnight Aurora — Light Theme */
+  --bb-bg: #FAF7F2;
+  --bb-surface: #E9E4F5;
   --bb-surface-elevated: #FFFFFF;
-  --bb-surface-muted: var(--bb-taupe);
-  --bb-surface-attention: var(--bb-blush);
-  --bb-border: var(--bb-teal);
-  --bb-border-strong: #8AA9AB;
+  --bb-surface-muted: #EFEBF8;
+  --bb-surface-attention: #FFD1B8;
+  --bb-border: #D5CEE5;
+  --bb-border-strong: #A69AC2;
+
+  /* Accessible ink variants (>= 4.5:1 on #FAF7F2, #FFFFFF, #E9E4F5, #FFD1B8) */
+  --bb-ink: #29243D;
+  --bb-ink-muted: #4E4766;
+  --bb-ink-subtle: #625A7B;
 
   /* Functional accents */
-  --bb-violet: #7257F5;
+  --bb-violet: #6948DB;
   --bb-violet-ink: #FFFFFF;
-  --bb-emerald: #22C58B;
-  --bb-emerald-ink: #0D5E41;
-  --bb-coral: #FF795F;
-  --bb-coral-ink: #962E19;
-  --bb-lime: #CCFF00;
-  --bb-lime-ink: #242E2E;
+  --bb-emerald: #168A62;
+  --bb-emerald-ink: #0F6648;
+  --bb-coral: #E78763;
+  --bb-coral-ink: #8C3419;
+  --bb-indigo: #4338CA;
+  --bb-teal: #D5CEE5;
 
-  /* Solid opaque surface tokens (no frosted/liquid glass or backdrop blur) */
-  --bb-nav-bg: #F1F7F7;
+  /* Solid opaque surfaces (no frosted/liquid glass or backdrop blur) */
+  --bb-nav-bg: #FAF7F2;
   --bb-menu-bg: #FFFFFF;
-  --bb-panel-border: #8AA9AB;
+  --bb-panel-border: #A69AC2;
 
   /* Printed shadow (offset hard shadow, no soft blur) */
-  --bb-shadow-stamp: 4px 4px 0px rgba(36, 46, 46, 0.16);
-  --bb-shadow-depth: 0 18px 38px rgba(36, 46, 46, 0.14);
+  --bb-shadow-stamp: 4px 4px 0px rgba(41, 36, 61, 0.14);
+  --bb-shadow-depth: 0 18px 38px rgba(41, 36, 61, 0.14);
   --bb-radius: 4px;
 
   /* Typography */
@@ -49,39 +41,39 @@
   --bb-font-sans: 'Public Sans', system-ui, -apple-system, sans-serif;
   --bb-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Focus ring */
-  --bb-focus: #7257F5;
+  --bb-focus: #6948DB;
 }
 
 [data-theme="dark"] {
-  --bb-bg: #161E1E;
-  --bb-surface: #1F2A2A;
-  --bb-surface-elevated: #253333;
-  --bb-surface-muted: #2B2A2A;
-  --bb-surface-attention: #3B2828;
-  --bb-border: #334748;
-  --bb-border-strong: #4A6668;
+  /* Midnight Aurora — Dark Theme */
+  --bb-bg: #10101D;
+  --bb-surface: #1C1A2E;
+  --bb-surface-elevated: #262339;
+  --bb-surface-muted: #1F1C33;
+  --bb-surface-attention: #3A252B;
+  --bb-border: #39334D;
+  --bb-border-strong: #544C70;
 
-  --bb-ink: #EEF4F4;
-  --bb-ink-muted: #C2D4D4;
-  --bb-ink-subtle: #9BB0B0;
+  --bb-ink: #F5F0FF;
+  --bb-ink-muted: #C4BDD6;
+  --bb-ink-subtle: #A9A3BC;
 
-  --bb-violet: #8A73F8;
-  --bb-violet-ink: #FFFFFF;
-  --bb-emerald: #2ED499;
-  --bb-emerald-ink: #72F0C2;
-  --bb-coral: #FF8C75;
-  --bb-coral-ink: #FFB2A2;
-  --bb-lime: #CCFF00;
-  --bb-lime-ink: #161E1E;
+  --bb-violet: #B8A4FF;
+  --bb-violet-ink: #10101D;
+  --bb-emerald: #54E6B1;
+  --bb-emerald-ink: #54E6B1;
+  --bb-coral: #FF997A;
+  --bb-coral-ink: #FFB199;
+  --bb-indigo: #818CF8;
+  --bb-teal: #39334D;
 
-  --bb-nav-bg: #161E1E;
-  --bb-menu-bg: #1F2A2A;
-  --bb-panel-border: #4A6668;
+  --bb-nav-bg: #10101D;
+  --bb-menu-bg: #1C1A2E;
+  --bb-panel-border: #544C70;
 
   --bb-shadow-stamp: 4px 4px 0px rgba(0, 0, 0, 0.45);
-  --bb-shadow-depth: 0 18px 38px rgba(0, 0, 0, 0.48);
-  --bb-focus: #A594FA;
+  --bb-shadow-depth: 0 18px 38px rgba(0, 0, 0, 0.55);
+  --bb-focus: #B8A4FF;
 }
 
 /* Lite mode: system font fallback, no paper grain */
@@ -106,13 +98,20 @@ body {
 [data-motion="balanced"] body,
 [data-motion="immersive"] .bb-surface-transition,
 [data-motion="balanced"] .bb-surface-transition {
-  transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
+  transition: background-color 240ms ease, color 240ms ease, border-color 240ms ease;
 }
 
-/* Very light static paper grain SVG (< 1 KB), removed in Lite mode */
-[data-motion="immersive"] body,
-[data-motion="balanced"] body {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+/* Subtle static ambient tint in Balanced mode */
+[data-theme="dark"][data-motion="balanced"] body {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(105, 72, 219, 0.14), transparent 38%),
+    radial-gradient(circle at 82% 18%, rgba(255, 153, 122, 0.08), transparent 34%);
+}
+
+[data-theme="light"][data-motion="balanced"] body {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(105, 72, 219, 0.06), transparent 38%),
+    radial-gradient(circle at 82% 18%, rgba(255, 209, 184, 0.25), transparent 34%);
 }
 
 /* Evidence Dossier typography helpers */
@@ -138,7 +137,7 @@ body {
   border-color: var(--bb-border);
 }
 
-/* Solid opaque surface utility (replaces all frosted glass / backdrop blur) */
+/* Solid opaque surface utility (no frosted glass / backdrop blur) */
 .bb-glass,
 .bb-solid-panel {
   background-color: var(--bb-menu-bg);
@@ -154,7 +153,19 @@ body {
   -webkit-backdrop-filter: none;
 }
 
-/* 3D Exploded Layer utilities */
+.bb-dossier-card {
+  border: 1px solid var(--bb-border-strong);
+  border-radius: var(--bb-radius);
+  box-shadow: var(--bb-shadow-stamp);
+  background-color: var(--bb-surface-elevated);
+}
+
+.bb-double-rule {
+  border: 1px solid var(--bb-border-strong);
+  outline: 1px solid var(--bb-border);
+  outline-offset: 3px;
+}
+
 .bb-perspective {
   perspective: 1100px;
 }
@@ -173,20 +184,6 @@ body {
   transform: scale(0.97);
 }
 
-.bb-dossier-card {
-  border: 1px solid var(--bb-border-strong);
-  border-radius: var(--bb-radius);
-  box-shadow: var(--bb-shadow-stamp);
-  background-color: var(--bb-surface-elevated);
-}
-
-.bb-double-rule {
-  border: 1px solid var(--bb-border-strong);
-  outline: 1px solid var(--bb-border);
-  outline-offset: 3px;
-}
-
-/* Accessible visible focus rings */
 :focus-visible {
   outline: 2px solid var(--bb-focus);
   outline-offset: 2px;

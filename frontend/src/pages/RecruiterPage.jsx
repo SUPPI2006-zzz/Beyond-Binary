@@ -217,7 +217,17 @@ export default function RecruiterPage() {
               <CartesianGrid stroke="var(--bb-teal)" strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="skill" tick={{ fontFamily: 'var(--bb-font-mono)', fontSize: 11, fill: 'var(--bb-ink)' }} />
               <YAxis allowDecimals={false} tick={{ fontFamily: 'var(--bb-font-mono)', fontSize: 11, fill: 'var(--bb-ink)' }} />
-              <Tooltip />
+              <Tooltip
+                cursor={{ fill: 'var(--bb-surface)' }}
+                contentStyle={{
+                  backgroundColor: 'var(--bb-surface-elevated)',
+                  borderColor: 'var(--bb-border-strong)',
+                  color: 'var(--bb-ink)',
+                  borderRadius: '4px',
+                  fontFamily: 'var(--bb-font-mono)',
+                  fontSize: '12px',
+                }}
+              />
               <Bar dataKey="orgs" fill="var(--bb-violet)" isAnimationActive={config.chartAnimations !== 'off'} radius={[0, 0, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
@@ -239,7 +249,7 @@ export default function RecruiterPage() {
               placeholder="e.g. Junior Python Engineer"
               className="flex-1 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-3 py-1.5 text-xs"
             />
-            <button type="submit" className="rounded-[4px] bg-[var(--bb-violet)] px-3 py-1.5 text-xs font-medium text-white cursor-pointer">
+            <button type="submit" className="rounded-[4px] bg-[var(--bb-violet)] px-3 py-1.5 text-xs font-medium text-[var(--bb-violet-ink)] cursor-pointer">
               Publish
             </button>
           </div>
