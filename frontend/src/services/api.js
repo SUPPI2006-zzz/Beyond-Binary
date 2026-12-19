@@ -1,10 +1,16 @@
 const BASE = '/api'
+let _authToken = null
+
+export function setAuthToken(token) {
+  _authToken = token || null
+}
 
 export async function apiRequest(path, { method = 'GET', body, headers, isFormData = false } = {}) {
   const opts = {
     method,
     headers: {
       ...(!isFormData && body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(_authToken ? { Authorization: `Bearer ${_authToken}` } : {}),
       ...(headers || {}),
     },
     ...(body !== undefined ? { body: isFormData ? body : JSON.stringify(body) } : {}),

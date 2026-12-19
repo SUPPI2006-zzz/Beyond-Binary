@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { ThemeProvider } from './context/ThemeContext'
 import { MotionProvider } from './context/MotionContext'
+import { AuthProvider } from './context/AuthContext'
 import { AppShell } from './layouts/AppShell'
 
 const LandingFoundation = lazy(() => import('./pages/LandingFoundation'))
@@ -27,24 +28,26 @@ export default function App() {
   return (
     <ThemeProvider>
       <MotionProvider>
-        <BrowserRouter>
-          <Suspense fallback={<PageFallback />}>
-            <Routes>
-              <Route element={<AppShell />}>
-                <Route index element={<LandingFoundation />} />
-                <Route path="/learner" element={<LearnerPage />} />
-                <Route path="/assessment" element={<AssessmentPage />} />
-                <Route path="/roadmap" element={<RoadmapPage />} />
-                <Route path="/passport" element={<PassportPage />} />
-                <Route path="/verify/:credentialId" element={<VerifyPage />} />
-                <Route path="/recruiter" element={<RecruiterPage />} />
-                <Route path="/assistant" element={<AssistantPage />} />
-                <Route path="/auth" element={<AuthPage />} />
-                <Route path="/admin" element={<AdminPage />} />
-              </Route>
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
+        <AuthProvider>
+          <BrowserRouter>
+            <Suspense fallback={<PageFallback />}>
+              <Routes>
+                <Route element={<AppShell />}>
+                  <Route index element={<LandingFoundation />} />
+                  <Route path="/learner" element={<LearnerPage />} />
+                  <Route path="/assessment" element={<AssessmentPage />} />
+                  <Route path="/roadmap" element={<RoadmapPage />} />
+                  <Route path="/passport" element={<PassportPage />} />
+                  <Route path="/verify/:credentialId" element={<VerifyPage />} />
+                  <Route path="/recruiter" element={<RecruiterPage />} />
+                  <Route path="/assistant" element={<AssistantPage />} />
+                  <Route path="/auth" element={<AuthPage />} />
+                  <Route path="/admin" element={<AdminPage />} />
+                </Route>
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </AuthProvider>
       </MotionProvider>
     </ThemeProvider>
   )

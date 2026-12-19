@@ -147,3 +147,32 @@ def test_jwt_negative_cases_rbac_mfa_and_suspension(app):
     assert upd.status_code == 200
     logs = client.get("/api/admin/audit-logs", headers=hdrs)
     assert logs.status_code == 200 and any(l["target_id"] == "usr-learner" for l in logs.json["data"])
+
+
+def test_production_auth_gate_blocks_all_protected_phase2_to_7_routes(app, monkeypatch):
+    client = app.test_client()
+    monkeypatch.setenv("BEYOND_BINARY_ENV", "production")
+
+    # Public routes stay accessible
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/skills").status_code == 200
+    assert client.get("/api/jobs").status_code == 200
+    assert client.get("/api/analytics/skill-demand").status_code == 200
+
+    # Protected routes MUST return 401 without Bearer token in production!
+    for method, path in (
+        ("POST", "/api/resumes/analyze-text"),
+        ("POST", "/api/assessments/start"),
+        ("POST", "/api/roadmaps/generate"),
+        ("POST", "/api/credentials/issue"),
+        ("POST", "/api/chat/sessions"),
+        ("POST", "/api/jobs"),
+        ("GET", "/api/auth/me"),
+    ):
+        resp = client.open(path, method=method, json={})
+        assert resp.status_code == 401, f"Expected 401 for {method} {path}, got {resp.status_code}"
+
+    # Valid Bearer token passes /api/auth/me with server-managed role
+    admin_tok = _make_token("usr-admin", aal="aal2")
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {admin_tok}"})
+    assert me.status_code == 200 and me.json["data"]["role"] == "admin"

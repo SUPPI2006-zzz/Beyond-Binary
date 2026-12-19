@@ -39,6 +39,47 @@ def create_app(url=None):
     app.register_blueprint(chat_api)
     app.register_blueprint(admin_auth_api)
 
+    _PUBLIC_EXACT = {
+        "/api/health",
+        "/api/auth/validate-registration",
+        "/api/issuer/public-keys",
+        "/api/verify",
+        "/api/chat/status",
+        "/api/rag/status",
+    }
+    _PUBLIC_GET_PREFIXES = (
+        "/api/skills",
+        "/api/roles",
+        "/api/resources",
+        "/api/verify/",
+        "/api/jobs",
+        "/api/analytics/skill-demand",
+    )
+
+    @app.before_request
+    def enforce_production_auth_gate():
+        if os.getenv("BEYOND_BINARY_ENV", "development").strip().lower() != "production":
+            return None
+        if request.method == "OPTIONS":
+            return None
+        path = request.path
+        if path in _PUBLIC_EXACT:
+            return None
+        if request.method == "GET" and any(path == p.rstrip("/") or path.startswith(p) for p in _PUBLIC_GET_PREFIXES):
+            return None
+        # All other routes require a verified Bearer token in production
+        if not path.startswith("/api/admin/") and path not in {"/api/auth/me", "/api/auth/session-event"}:
+            auth_header = request.headers.get("Authorization", "")
+            if not auth_header.startswith("Bearer "):
+                return {"error": {"code": 401, "message": "Authentication required in production."}}, 401
+            from backend.middleware.auth import verify_bearer_token
+            from werkzeug.exceptions import Unauthorized
+            try:
+                verify_bearer_token(auth_header[7:].strip())
+            except Unauthorized as exc:
+                return {"error": {"code": 401, "message": str(exc.description)}}, 401
+        return None
+
     @app.after_request
     def headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"

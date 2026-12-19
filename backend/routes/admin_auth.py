@@ -91,6 +91,13 @@ def validate_registration():
     }
 
 
+@admin_auth_api.get("/auth/me")
+@require_auth
+def auth_me():
+    """Return the authenticated user's trusted server-managed identity and role."""
+    return {"data": g.auth_user}
+
+
 @admin_auth_api.post("/auth/session-event")
 @require_auth
 def record_session_event():
