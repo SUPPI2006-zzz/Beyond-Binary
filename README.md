@@ -23,6 +23,7 @@ Local data lives in database/beyond_binary.sqlite3. Configure the process enviro
 - [Application architecture and database inventory](docs/ARCHITECTURE.md)
 - [Implemented and proposed REST contracts](docs/API_CONTRACT.md)
 - [Resume intelligence, ATS scoring & fairness](docs/RESUME_INTELLIGENCE.md)
+- [Adaptive multilingual AI assessment engine](docs/ASSESSMENT_ENGINE.md)
 - [Scope, source reconciliation and import counts](docs/PROJECT_SCOPE.md)
 
 The frontend directory reserves the requested layout for React and Vite. Frontend dependencies, model providers, credential signing and deployment belong to subsequent implementation milestones.

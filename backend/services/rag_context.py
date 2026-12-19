@@ -99,3 +99,107 @@ def build_resume_rag_context(
         "recommendations": analysis["recommendations"],
         "privacy_scope": "private_learner_context_only",
     }
+
+
+def build_learner_rag_context(
+    conn: Connection,
+    *,
+    learner_id: str,
+    role_id: str | None = None,
+) -> dict[str, Any] | None:
+    """
+    Build combined, learner-authorized RAG context across Phase 2 (resume claims)
+    and Phase 3 (demonstrated skills, assessment summaries, progression).
+
+    Excludes hidden answer keys, grading secrets, and raw submissions.
+    """
+    learner = conn.execute(
+        select(db.learners.c.id, db.learners.c.target_role, db.learners.c.is_mock)
+        .where(db.learners.c.id == learner_id)
+    ).mappings().one_or_none()
+    if learner is None or not learner["is_mock"]:
+        return None
+
+    effective_role = role_id or learner["target_role"]
+
+    demonstrated = [
+        dict(r)
+        for r in conn.execute(
+            select(
+                db.learner_skills.c.skill_id,
+                db.skills.c.name,
+                db.learner_skills.c.estimated_level,
+                db.learner_skills.c.confidence,
+                db.learner_skills.c.evidence_count,
+                db.learner_skills.c.explanation,
+            )
+            .select_from(db.learner_skills.join(db.skills, db.learner_skills.c.skill_id == db.skills.c.id))
+            .where(db.learner_skills.c.learner_id == learner_id)
+            .order_by(db.learner_skills.c.skill_id)
+        ).mappings()
+    ]
+
+    recent_progress = [
+        {
+            **dict(r),
+            "created_at": r["created_at"].isoformat() if hasattr(r["created_at"], "isoformat") else str(r["created_at"]),
+        }
+        for r in conn.execute(
+            select(
+                db.progress.c.skill_id,
+                db.progress.c.level,
+                db.progress.c.confidence,
+                db.progress.c.explanation,
+                db.progress.c.created_at,
+            )
+            .where(db.progress.c.learner_id == learner_id)
+            .order_by(db.progress.c.created_at.desc())
+            .limit(10)
+        ).mappings()
+    ]
+
+    latest_resume = conn.execute(
+        select(db.resumes.c.id)
+        .where(db.resumes.c.learner_id == learner_id)
+        .order_by(db.resumes.c.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    resume_ctx = (
+        build_resume_rag_context(conn, resume_id=latest_resume, learner_id=learner_id, role_id=effective_role)
+        if latest_resume
+        else None
+    )
+
+    demonstrated_by_id = {d["skill_id"]: d for d in demonstrated}
+    role_reqs: list[dict[str, Any]] = []
+    missing_or_gap_skills: list[dict[str, Any]] = []
+    if effective_role:
+        for req in conn.execute(
+            select(db.requirements.c.skill_id, db.skills.c.name, db.requirements.c.min_level)
+            .select_from(db.requirements.join(db.skills, db.requirements.c.skill_id == db.skills.c.id))
+            .where(db.requirements.c.role_id == effective_role)
+            .order_by(db.requirements.c.skill_id)
+        ).mappings():
+            d = dict(req)
+            role_reqs.append(d)
+            demo = demonstrated_by_id.get(d["skill_id"])
+            cur_lvl = demo["estimated_level"] if demo else 0
+            if cur_lvl < d["min_level"]:
+                missing_or_gap_skills.append({
+                    "skill_id": d["skill_id"],
+                    "name": d["name"],
+                    "required_level": d["min_level"],
+                    "demonstrated_level": cur_lvl,
+                })
+
+    return {
+        "context_type": "authorized_learner_assessment_and_resume_summary",
+        "learner_id": learner_id,
+        "target_role_id": effective_role,
+        "demonstrated_skills": demonstrated,
+        "recent_progression": recent_progress,
+        "role_requirements": role_reqs,
+        "skills_needing_improvement": missing_or_gap_skills,
+        "latest_resume_context": resume_ctx,
+        "privacy_scope": "private_learner_context_only",
+    }

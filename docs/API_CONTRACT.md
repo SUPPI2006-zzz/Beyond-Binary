@@ -101,6 +101,48 @@ GET /api/resumes/RA-fcee73fe25eb/role-matches?learner_id=L001
 {"data":{"algorithm_version":"bb-ats-v1.0","learner_id":"L001","resume_id":"RA-fcee73fe25eb","role_matches":[{"overall_score":67.46,"rank":1,"role":{"id":"J01","title":"Junior Software Developer"}},{"overall_score":65.08,"rank":2,"role":{"id":"J08","title":"Backend Trainee"}}]}}
 ~~~
 
+## Implemented Adaptive Assessment Endpoints (Phase 3)
+
+All assessment endpoints are restricted to synthetic mock learners (`is_mock = true`) and enforce `learner_id` ownership checks. Rate limit on assessment endpoints is 60 requests/minute per IP. Challenge payloads never expose `answer_key`, `expected_evidence`, or `rubric`.
+
+| Method and path under /api | Request | Response data |
+|---|---|---|
+| POST /assessments/start | JSON: `learner_id`, optional `role_id`, `skill_id`, `mode` (`quick`\|`standard`\|`deep`), `language` (`en`\|`kn`) | 201 with `session_id`, `max_challenges`, `expires_at`, `next_challenge` |
+| GET /assessments/{id} | Query: `learner_id` | Session status, `completed_count`, `assignments`, `drafts` |
+| GET /assessments/{id}/next | Query: `learner_id` | Resumes pending assignment or assigns next adaptive challenge |
+| POST /assessments/{id}/submit | JSON: `learner_id`, `item_id`, `response`, optional `client_attempt_id`, `language`, `save_draft` | Evaluation (`0..4`), adaptation update, `skill_profile_update`, `next_challenge` |
+| POST /assessments/{id}/complete | JSON/Query: `learner_id` | Marks session completed |
+| GET /assessments/{id}/results | Query: `learner_id` | Per-attempt evaluations, `selection_log`, and `integrity_flags` |
+| GET /learners/{id}/skills | None | Separated `demonstrated_skills`, `resume_claimed_skills`, `self_claimed_skills`, and `rag_context` |
+| GET /learners/{id}/progress | Query: optional `skill_id` | Chronological `skill_progression` events |
+| GET /learners/{id}/assessments | None | Assessment session history for the mock learner |
+
+### Recorded Phase 3 examples
+
+POST /api/assessments/start
+
+~~~json
+{"learner_id":"L016","role_id":"J01","mode":"quick","language":"en"}
+~~~
+
+Response (`201 Created`):
+
+~~~json
+{"data":{"expires_at":"2026-12-19T23:18:00+00:00","language":"en","learner_id":"L016","max_challenges":5,"mode":"quick","next_challenge":{"challenge_type":"code_understanding","difficulty":-1.2,"difficulty_tier":"beginner","estimated_minutes":4,"item_id":"C001","ordinal":1,"prompt":"Read this Python snippet:...","selection_reason":"untested_required_skill_S01_at_difficulty_-0.8","skill_id":"S01"},"session_id":"AS-105616a1a244","status":"active","target_role_id":"J01"}}
+~~~
+
+POST /api/assessments/AS-105616a1a244/submit
+
+~~~json
+{"learner_id":"L016","item_id":"C001","response":"The loop iterates over [1,2,3,4,6], checks n % 2 == 0 modulo, sums 2+4+6=12, and returns 0 for empty list [] because loop never runs."}
+~~~
+
+Response (`200 OK`):
+
+~~~json
+{"data":{"adaptation":{"new_target_difficulty":0.1,"reason":"difficulty_increased_after_strong_answer","skill_id":"S01"},"attempt_id":"AT-...","complete":false,"evaluation":{"evaluation_method":"deterministic_rubric_fallback","feedback_language":"en","review_status":"limited_confidence_fallback","score":4},"evidence_id":"EV-...","skill_profile_update":{"confidence":0.53,"estimated_level":2,"evidence_count":1,"skill_id":"S01"}}}
+~~~
+
 ## Proposed interfaces for later phases
 
 These routes are design contracts. Clients can use fixtures during parallel development. IDs are opaque strings unless the catalog format above applies. All request bodies are JSON except the upload. Successful creations return 201 and other successful calls return 200, wrapped in data. Collection routes use the catalog pagination envelope. Language values for application-generated content are en or kn. Times are UTC ISO 8601. Amounts are integer INR per year.

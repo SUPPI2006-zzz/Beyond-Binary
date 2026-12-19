@@ -10,7 +10,7 @@ The Flask app factory creates a SQLAlchemy engine, initializes missing tables an
 | Catalog and recruiting | skills, skill_prerequisites, job_roles, job_requirements, job_postings, posting_requirements, recruiter_queries |
 | Claims and resume compatibility | claimed_skills, resume_analyses, resume_skills, resume_role_matches, ats_scores |
 | Organizer assessment material | assessment_questions, historical_attempts, descriptive_prompts, sample_answers, dataset_guides |
-| New practical work | assessment_sessions, assessment_attempts, assessment_feedback, demonstrated_evidence, skill_progression |
+| New practical work | assessment_sessions, assessment_assignments, assessment_attempts, assessment_feedback, demonstrated_evidence, skill_progression, learner_skill_profiles, integrity_flags |
 | Guidance and credentials | learning_resources, learning_roadmaps, digital_credentials, credential_verification |
 | Retrieval and conversations | rag_documents, rag_chunks, chat_sessions, chat_messages |
 | Audit and import state | fairness_probes, fairness_results, dataset_imports |

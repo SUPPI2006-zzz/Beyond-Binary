@@ -65,14 +65,50 @@ questions = table("assessment_questions", ref("skill_id", "skills"), field("kind
                   field("answer_key"), field("difficulty", Float))
 historical = table("historical_attempts", ref("learner_id", "learner_profiles"), ref("item_id", "assessment_questions"),
                    field("correct", Boolean), field("seconds_taken", Integer), CheckConstraint("seconds_taken >= 0"))
-sessions = table("assessment_sessions", ref("learner_id", "learner_profiles"), field("language"))
-attempts = table("assessment_attempts", ref("session_id", "assessment_sessions"), ref("item_id", "assessment_questions"),
-                 field("response"), UniqueConstraint("session_id", "item_id"))
+sessions = table("assessment_sessions", ref("learner_id", "learner_profiles"), field("language"),
+                 ref("target_role_id", "job_roles", True),
+                 ref("target_skill_id", "skills", True),
+                 field("mode"),
+                 field("max_challenges", Integer),
+                 field("status"),
+                 field("expires_at", DateTime(timezone=True)),
+                 Column("completed_at", DateTime(timezone=True), nullable=True),
+                 field("state_json", JSON))
+assignments = table("assessment_assignments", ref("session_id", "assessment_sessions"),
+                    field("ordinal", Integer),
+                    field("challenge_id"),
+                    field("source_kind"),
+                    ref("skill_id", "skills"),
+                    field("challenge_type"),
+                    field("difficulty", Float),
+                    field("selection_reason"),
+                    field("status"),
+                    UniqueConstraint("session_id", "ordinal"),
+                    UniqueConstraint("session_id", "challenge_id"))
+attempts = table("assessment_attempts", ref("session_id", "assessment_sessions"), field("item_id"),
+                 ref("assignment_id", "assessment_assignments", True),
+                 Column("client_attempt_id", String, nullable=True),
+                 field("language"),
+                 field("response"),
+                 Column("score", Float, nullable=True),
+                 UniqueConstraint("session_id", "item_id"))
 feedback = table("assessment_feedback", ref("attempt_id", "assessment_attempts"), field("rubric", JSON),
                  field("evaluator_version"))
 evidence = table("demonstrated_evidence", ref("attempt_id", "assessment_attempts"), ref("skill_id", "skills"),
-                 level("level"), field("explanation"), UniqueConstraint("attempt_id", "skill_id"))
-progress = table("skill_progression", ref("evidence_id", "demonstrated_evidence"), UniqueConstraint("evidence_id"))
+                 level("level"), field("confidence", Float), field("evidence_count", Integer),
+                 field("explanation"), UniqueConstraint("attempt_id", "skill_id"))
+progress = table("skill_progression", ref("evidence_id", "demonstrated_evidence"),
+                 ref("learner_id", "learner_profiles"), ref("skill_id", "skills"),
+                 level("level"), field("confidence", Float), field("explanation"),
+                 UniqueConstraint("evidence_id"))
+learner_skills = table("learner_skill_profiles", ref("learner_id", "learner_profiles"),
+                       ref("skill_id", "skills"), level("estimated_level"),
+                       field("confidence", Float), field("evidence_count", Integer),
+                       field("explanation"), UniqueConstraint("learner_id", "skill_id"))
+integrity_flags = table("integrity_flags", ref("session_id", "assessment_sessions"),
+                        ref("attempt_id", "assessment_attempts", True),
+                        field("flag_type"), field("severity"), field("details", JSON),
+                        field("review_status"))
 resources = table("learning_resources", ref("skill_id", "skills"), field("title"), level("teaches_up_to_level"),
                   field("language"), field("kind"), field("minutes", Integer), CheckConstraint("minutes > 0"),
                   field("data_use"), field("cost"), field("fictional", Boolean))

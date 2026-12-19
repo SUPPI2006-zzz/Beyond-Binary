@@ -5,6 +5,7 @@ from flask_limiter.util import get_remote_address
 from werkzeug.exceptions import HTTPException
 from backend.config import database_url
 from backend.models.schema import connect, metadata
+from backend.routes.assessments import assessments_api
 from backend.routes.catalog import api
 from backend.routes.resumes import resumes_api
 
@@ -18,8 +19,10 @@ def create_app(url=None):
     limiter = Limiter(get_remote_address, app=app, default_limits=["120 per minute"],
                       storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"), headers_enabled=True)
     limiter.limit("30 per minute")(resumes_api)
+    limiter.limit("60 per minute")(assessments_api)
     app.register_blueprint(api)
     app.register_blueprint(resumes_api)
+    app.register_blueprint(assessments_api)
 
     @app.after_request
     def headers(response):
