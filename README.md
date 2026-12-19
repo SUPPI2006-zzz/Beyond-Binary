@@ -27,6 +27,7 @@ Local data lives in database/beyond_binary.sqlite3. Configure the process enviro
 - [Skill gap analysis, career matching & roadmaps](docs/SKILL_GAP_AND_ROADMAP.md)
 - [Digital skill passport & Ed25519 credentials](docs/DIGITAL_CREDENTIALS.md)
 - [Recruitment intelligence, job matching & skill demand](docs/RECRUITMENT_INTELLIGENCE.md)
+- [RAG pipeline & multilingual career assistant](docs/RAG_ARCHITECTURE.md)
 - [Scope, source reconciliation and import counts](docs/PROJECT_SCOPE.md)
 
 The frontend directory reserves the requested layout for React and Vite. Frontend dependencies, model providers, credential signing and deployment belong to subsequent implementation milestones.

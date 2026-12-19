@@ -229,6 +229,29 @@ GET /api/analytics/skill-demand
 {"data":{"active_organizations_count":6,"active_postings_count":12,"scope":"demonstration_platform_demand","skills":[{"demand_score":50.0,"distinct_organizations_requiring":3,"skill_id":"S01"},{"demand_score":50.0,"distinct_organizations_requiring":3,"skill_id":"S05"}]}}
 ~~~
 
+## Implemented RAG & Multilingual Career Assistant Endpoints (Phase 7)
+
+Chat sessions are restricted to synthetic mock learners (`is_mock = true`) with ownership enforcement. Index rebuilding requires `X-Issuer-Admin-Token`. Rate limit on chat endpoints is 30 requests/minute per IP.
+
+| Method and path under /api | Purpose |
+|---|---|
+| GET /chat/status | AI generation, embedding, and retrieval availability |
+| POST /chat/sessions | Create conversation session (`learner_id`, `title`, `language`, `include_personal_context`) |
+| GET /chat/sessions?learner_id=... | List authorized learner conversations |
+| GET /chat/sessions/{id}?learner_id=... | Retrieve conversation message history & citations |
+| POST /chat/sessions/{id}/message | Retrieve context, run safety guardrails, generate grounded response with citations |
+| DELETE /chat/sessions/{id}?learner_id=... | Delete conversation and messages |
+| GET /rag/status | Safe knowledge index metadata (`documents_count`, `chunks_count`, `embedded_chunks_count`) |
+| POST /rag/reindex | Protected admin incremental knowledge index rebuild |
+
+### Recorded Phase 7 examples
+
+GET /api/chat/status
+
+~~~json
+{"data":{"embedding_provider":{"configured":false,"embedding_model":null,"provider":null},"generation_provider":{"configured":false,"generation_model":null,"provider":null},"live_ai_generation_status":"pending_api_key_configuration","live_embedding_status":"pending_api_key_configuration","retrieval_mode":"lexical_tfidf_fallback"}}
+~~~
+
 ## Proposed interfaces for later phases
 
 These routes are design contracts. Clients can use fixtures during parallel development. IDs are opaque strings unless the catalog format above applies. All request bodies are JSON except the upload. Successful creations return 201 and other successful calls return 200, wrapped in data. Collection routes use the catalog pagination envelope. Language values for application-generated content are en or kn. Times are UTC ISO 8601. Amounts are integer INR per year.

@@ -170,11 +170,24 @@ verification = table("credential_verification", ref("credential_id", "digital_cr
                      UniqueConstraint("credential_id"))
 issuer_keys = table("issuer_public_keys", field("issuer_id"), field("algorithm"),
                     field("public_key_pem"), field("status"))
-documents = table("rag_documents", field("source_uri", unique=True), field("body"), field("metadata_json", JSON))
-chunks = table("rag_chunks", ref("document_id", "rag_documents"), field("ordinal", Integer), field("body"),
-               field("embedding", JSON), UniqueConstraint("document_id", "ordinal"))
-chats = table("chat_sessions", ref("user_id", "users"))
-messages = table("chat_messages", ref("session_id", "chat_sessions"), field("role"), field("body"), field("citations", JSON))
+documents = table("rag_documents", field("source_uri", unique=True),
+                  field("title"), field("source_type"), field("source_ref"),
+                  field("language"), field("content_fingerprint", String(64), index=True),
+                  field("version"), field("body"), field("metadata_json", JSON))
+chunks = table("rag_chunks", ref("document_id", "rag_documents"), field("ordinal", Integer),
+               field("content_fingerprint", String(64)), field("body"),
+               Column("embedding", JSON, nullable=True),
+               Column("embedding_model", Text, nullable=True),
+               Column("vector_dim", Integer, nullable=True),
+               field("metadata_json", JSON),
+               UniqueConstraint("document_id", "ordinal"))
+chats = table("chat_sessions", ref("user_id", "users", True),
+              ref("learner_id", "learner_profiles"),
+              field("title"), field("language"),
+              field("include_personal_context", Boolean))
+messages = table("chat_messages", ref("session_id", "chat_sessions"),
+                 field("role"), field("body"), field("citations", JSON),
+                 field("metadata_json", JSON))
 prompts = table("descriptive_prompts", field("prompt"))
 answers = table("sample_answers", ref("prompt_id", "descriptive_prompts"), field("language"), level("human_score"), field("answer_text"))
 queries = table("recruiter_queries", field("need"))

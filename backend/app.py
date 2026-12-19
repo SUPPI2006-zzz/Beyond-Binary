@@ -7,6 +7,7 @@ from backend.config import database_url
 from backend.models.schema import connect, metadata
 from backend.routes.assessments import assessments_api
 from backend.routes.catalog import api
+from backend.routes.chat import chat_api
 from backend.routes.credentials import credentials_api
 from backend.routes.recruitment import recruitment_api
 from backend.routes.resumes import resumes_api
@@ -26,12 +27,14 @@ def create_app(url=None):
     limiter.limit("60 per minute")(roadmaps_api)
     limiter.limit("60 per minute")(credentials_api)
     limiter.limit("60 per minute")(recruitment_api)
+    limiter.limit("30 per minute")(chat_api)
     app.register_blueprint(api)
     app.register_blueprint(resumes_api)
     app.register_blueprint(assessments_api)
     app.register_blueprint(roadmaps_api)
     app.register_blueprint(credentials_api)
     app.register_blueprint(recruitment_api)
+    app.register_blueprint(chat_api)
 
     @app.after_request
     def headers(response):
