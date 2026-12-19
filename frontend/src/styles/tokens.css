@@ -376,6 +376,30 @@ body {
   50% { opacity: 0.9; transform: scale(1.08); }
 }
 
+@keyframes bb-scroll-bounce {
+  0%, 100% { transform: translate(-50%, 0); opacity: 0.72; }
+  50% { transform: translate(-50%, 7px); opacity: 1; }
+}
+
+@keyframes bb-eye-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.15); }
+}
+
+.bb-scroll-cue {
+  animation: bb-scroll-bounce 2.4s ease-in-out infinite;
+}
+
+.bb-mascot-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+[data-motion="immersive"] .bb-mascot-eye,
+[data-motion="balanced"] .bb-mascot-eye {
+  animation: bb-eye-blink 4.8s ease-in-out infinite;
+}
+
 [data-motion="immersive"] .bb-hero-copy,
 [data-motion="balanced"] .bb-hero-copy {
   animation: bb-hero-enter 0.85s var(--bb-ease-hero) both;

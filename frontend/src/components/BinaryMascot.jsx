@@ -162,8 +162,8 @@ export function BinaryMascot() {
           <rect x="4" y="6" width="20" height="16" rx="6" fill="#171E2E" stroke="#0047FF" strokeWidth="1.8" />
           <line x1="14" y1="2" x2="14" y2="6" stroke="#38D9FF" strokeWidth="1.8" strokeLinecap="round" />
           <circle cx="14" cy="2" r="1.5" fill="#CCFF00" />
-          <circle cx="10.5" cy="14" r="2.2" fill="#CCFF00" />
-          <circle cx="17.5" cy="14" r="2.2" fill="#CCFF00" />
+          <circle cx="10.5" cy="14" r="2.2" fill="#CCFF00" className="bb-mascot-eye" />
+          <circle cx="17.5" cy="14" r="2.2" fill="#CCFF00" className="bb-mascot-eye" />
         </svg>
       </button>
     </div>

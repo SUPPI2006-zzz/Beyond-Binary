@@ -1,99 +1,142 @@
 import { useMotionMode } from '../context/MotionContext'
+import { useTheme } from '../context/ThemeContext'
 
 /**
- * Floating metallic 3D objects, rotating violet/cobalt rings, and restrained
- * acid-lime energy pulses for Electric Midnight Immersive Mode.
- * Strictly pointer-events: none and placed beneath functional UI.
+ * Floating 3D geometric objects arranged asymmetrically around the centered hero.
+ * - Immersive: full object set (metallic cobalt cube, acid-lime orbital ring,
+ *   rotating wireframe cube, obsidian metallic sphere, polyhedron, interlocking rings).
+ * - Balanced (DEFAULT): core floating geometry visibly drifting & rotating.
+ * - Lite: static subtle ambient glow only (no continuous motion).
  */
 export function FloatingScene() {
   const { mode } = useMotionMode()
-  if (mode === 'lite') return null
-
+  const { theme } = useTheme()
+  const isDark = theme === 'dark'
+  const isLite = mode === 'lite'
   const isImmersive = mode === 'immersive'
 
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
-      {/* Cobalt & Ionic Violet atmospheric radial diffusion */}
-      <div
-        className={`absolute -top-24 -left-24 h-96 w-96 rounded-full ${isImmersive ? 'bb-scene-aurora' : 'opacity-45'}`}
-        style={{ background: 'radial-gradient(circle, rgba(0, 71, 255, 0.30) 0%, rgba(0, 71, 255, 0) 70%)' }}
-      />
-      <div
-        className={`absolute -bottom-24 right-4 h-80 w-80 rounded-full ${isImmersive ? 'bb-scene-aurora' : 'opacity-35'}`}
-        style={{ background: 'radial-gradient(circle, rgba(120, 104, 246, 0.22) 0%, rgba(120, 104, 246, 0) 70%)', animationDelay: '-5s' }}
-      />
+      {/* Subtle low-opacity perspective grid floor */}
+      {!isLite && (
+        <div className="bb-scene-grid absolute inset-x-0 bottom-0 h-64 opacity-45" />
+      )}
 
-      {isImmersive && <div className="bb-scene-grid absolute inset-x-0 bottom-0 h-56 opacity-60" />}
+      {/* 1. Metallic Electric Cobalt Cube — upper right flank (visible in Balanced & Immersive) */}
+      <div
+        className={`${isLite ? '' : 'bb-float-a'} absolute right-[8%] top-[16%] hidden md:block`}
+        style={{ width: 64, height: 64, animationDuration: '9s' }}
+      >
+        <div
+          className="h-full w-full rounded-[12px] border border-white/25"
+          style={{
+            background: isDark
+              ? 'linear-gradient(135deg, #38D9FF 0%, #0047FF 52%, #0B1228 100%)'
+              : 'linear-gradient(135deg, #5C9DFF 0%, #0047FF 62%, #002380 100%)',
+            boxShadow: isDark
+              ? '0 22px 42px rgba(0, 71, 255, 0.36), inset 0 1px 0 rgba(255,255,255,0.45)'
+              : '0 16px 32px rgba(0, 71, 255, 0.22), inset 0 1px 0 rgba(255,255,255,0.65)',
+          }}
+        />
+      </div>
 
+      {/* 2. Acid-Lime Orbital Ring — lower right flank (visible in Balanced & Immersive) */}
+      <div
+        className={`${isLite ? '' : 'bb-ring-orbit'} absolute right-[6%] bottom-[16%] hidden md:block`}
+        style={{ width: 120, height: 120, animationDuration: '20s' }}
+      >
+        <div
+          className="h-full w-full rounded-full border-2"
+          style={{ borderColor: isDark ? 'rgba(204, 255, 0, 0.55)' : 'rgba(47, 99, 0, 0.42)' }}
+        />
+      </div>
+
+      {/* 3. Dark Metallic Sphere — left upper flank (visible in Balanced & Immersive) */}
+      <div
+        className={`${isLite ? '' : 'bb-float-b'} absolute left-[8%] top-[22%] hidden md:block`}
+        style={{ width: 52, height: 52, animationDuration: '10s', animationDelay: '-2s' }}
+      >
+        <div
+          className="h-full w-full rounded-full border border-[var(--bb-border-strong)]"
+          style={{
+            background: isDark
+              ? 'radial-gradient(circle at 32% 28%, #3A4B6E 0%, #101522 55%, #05070C 100%)'
+              : 'radial-gradient(circle at 32% 28%, #FFFFFF 0%, #CFD8E8 55%, #8A9AB8 100%)',
+            boxShadow: '0 18px 34px rgba(0, 0, 0, 0.35)',
+          }}
+        />
+      </div>
+
+      {/* 4. Rotating Wireframe Polyhedron / Hexagon — lower left flank (visible in Balanced & Immersive) */}
+      <svg
+        width="68"
+        height="68"
+        viewBox="0 0 68 68"
+        className={`${isLite ? '' : 'bb-float-c'} absolute left-[10%] bottom-[18%] hidden md:block opacity-85`}
+        style={{ animationDuration: '18s', animationDelay: '-4s' }}
+      >
+        <polygon
+          points="34,4 60,19 60,49 34,64 8,49 8,19"
+          fill={isDark ? 'rgba(16, 21, 34, 0.65)' : 'rgba(255, 255, 255, 0.7)'}
+          stroke="#0047FF"
+          strokeWidth="1.6"
+        />
+        <polygon
+          points="34,14 51,24 51,44 34,54 17,44 17,24"
+          fill="none"
+          stroke="#38D9FF"
+          strokeWidth="1.1"
+          strokeDasharray="4 3"
+        />
+        <circle cx="34" cy="34" r="4" fill="#CCFF00" />
+      </svg>
+
+      {/* Immersive-only extra geometric depth objects */}
       {isImmersive && (
         <>
-          {/* Glossy Electric Cobalt Cube */}
-          <div className="bb-float-a absolute right-[6%] top-[10%] hidden md:block" style={{ width: 52, height: 52, animationDuration: '13s' }}>
-            <div
-              className="h-full w-full rounded-[10px] border border-white/25"
-              style={{
-                background: 'linear-gradient(135deg, #38D9FF 0%, #0047FF 52%, #101522 100%)',
-                boxShadow: '0 18px 34px rgba(0, 71, 255, 0.36), inset 0 1px 0 rgba(255,255,255,0.45)',
-              }}
-            />
-          </div>
-
-          {/* Obsidian Metallic Prism */}
-          <div className="bb-float-b absolute left-[3%] bottom-[14%] hidden lg:block" style={{ width: 46, height: 46, animationDuration: '16s', animationDelay: '-3s' }}>
-            <div
-              className="h-full w-full rotate-45 rounded-[8px] border border-[var(--bb-border-strong)]"
-              style={{
-                background: 'linear-gradient(145deg, #242E42 0%, #101522 55%, #0B0B0B 100%)',
-                boxShadow: '0 14px 28px rgba(0,0,0,0.55), inset 0 1px 0 rgba(232,237,245,0.28)',
-              }}
-            />
-          </div>
-
-          {/* Ionic Violet Orbital Ring */}
-          <div className="bb-ring-orbit absolute right-[2%] top-[36%] hidden xl:block" style={{ width: 152, height: 152 }}>
-            <div className="h-full w-full rounded-full border-2" style={{ borderColor: 'rgba(120, 104, 246, 0.48)' }} />
-          </div>
-
-          {/* Acid Lime Energy Pulse Sphere */}
-          <div className="bb-float-c absolute right-[14%] bottom-[12%] hidden md:block" style={{ width: 22, height: 22, animationDuration: '11s', animationDelay: '-2s' }}>
-            <div
-              className="h-full w-full rounded-full"
-              style={{
-                background: 'radial-gradient(circle at 30% 30%, #E6FF70 0%, #CCFF00 52%, #5C7800 100%)',
-                boxShadow: '0 0 20px rgba(204, 255, 0, 0.4)',
-              }}
-            />
-          </div>
-
-          {/* Hexagonal Titanium & Plasma Cyan Node */}
-          <svg
-            width="42"
-            height="42"
-            viewBox="0 0 42 42"
-            className="bb-float-b absolute left-[46%] top-[6%] hidden md:block opacity-80"
-            style={{ animationDuration: '17s', animationDelay: '-6s' }}
+          {/* Rotating Wireframe Cube — mid right */}
+          <div
+            className="bb-float-b absolute right-[18%] top-[44%] hidden lg:block"
+            style={{ width: 42, height: 42, animationDuration: '14s', animationDelay: '-5s' }}
           >
-            <polygon points="21,2 38,11.5 38,30.5 21,40 4,30.5 4,11.5" fill="#101522" stroke="#0047FF" strokeWidth="2" />
-            <polygon points="21,10 31,15.5 31,26.5 21,32 11,26.5 11,15.5" fill="none" stroke="#38D9FF" strokeWidth="1.2" />
-          </svg>
-
-          {/* Twinkling particles */}
-          {[
-            { top: '14%', left: '18%', delay: '0s', color: '#38D9FF' },
-            { top: '28%', left: '42%', delay: '1.4s', color: '#CCFF00' },
-            { top: '18%', right: '26%', delay: '2.1s', color: '#7868F6' },
-            { bottom: '24%', left: '28%', delay: '0.8s', color: '#E8EDF5' },
-            { bottom: '30%', right: '32%', delay: '2.9s', color: '#CCFF00' },
-          ].map((s, idx) => (
-            <span
-              key={idx}
-              className="bb-twinkle absolute h-1.5 w-1.5 rounded-full"
-              style={{
-                top: s.top, left: s.left, right: s.right, bottom: s.bottom,
-                backgroundColor: s.color, animationDelay: s.delay,
-              }}
+            <div
+              className="h-full w-full rounded-[6px] border border-[#38D9FF]/60"
+              style={{ transform: 'rotate(24deg)' }}
             />
-          ))}
+          </div>
+
+          {/* Interlocking Ionic Violet Ring — upper left */}
+          <div
+            className="bb-ring-orbit absolute left-[15%] top-[12%] hidden lg:block"
+            style={{ width: 96, height: 96, animationDuration: '24s', animationDirection: 'reverse' }}
+          >
+            <div
+              className="h-full w-full rounded-full border"
+              style={{ borderColor: isDark ? 'rgba(120, 104, 246, 0.5)' : 'rgba(98, 82, 232, 0.35)' }}
+            />
+          </div>
+
+          {/* Small Acid-Lime Energy Orb — upper center-right */}
+          <div
+            className="bb-float-a absolute right-[24%] top-[14%] hidden lg:block"
+            style={{ width: 14, height: 14, animationDuration: '7s', animationDelay: '-1s' }}
+          >
+            <div
+              className="h-full w-full rounded-full bg-[#CCFF00]"
+              style={{ boxShadow: '0 0 18px rgba(204, 255, 0, 0.55)' }}
+            />
+          </div>
+
+          {/* Crystalline Diamond — mid left */}
+          <div
+            className="bb-float-a absolute left-[21%] bottom-[26%] hidden lg:block"
+            style={{ width: 22, height: 22, animationDuration: '8s', animationDelay: '-3s' }}
+          >
+            <div
+              className="h-full w-full rotate-45 rounded-[3px] border border-white/30"
+              style={{ background: 'linear-gradient(135deg, #38D9FF, #7868F6)' }}
+            />
+          </div>
         </>
       )}
     </div>
