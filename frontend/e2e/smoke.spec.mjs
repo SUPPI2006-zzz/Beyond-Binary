@@ -29,6 +29,12 @@ test('live full-stack browser smoke, theme/motion persistence, mobile layout, an
   await page.waitForTimeout(600)
   await page.screenshot({ path: 'test-results/landing-immersive.png', fullPage: false })
 
+  // 2c. Scroll to 3D Skill Solar System and capture screenshot
+  const universe = page.locator('#skill-universe')
+  await universe.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(1600)
+  await page.screenshot({ path: 'test-results/skill-universe-3d.png', fullPage: false })
+
   // Switch back to light for ledger screenshots
   await page.locator('#nav-theme-toggle').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
