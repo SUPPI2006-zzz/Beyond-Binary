@@ -1,0 +1,88 @@
+"""Portable SQLAlchemy schema. All public responses use explicit column projections."""
+from sqlalchemy import (JSON, Boolean, CheckConstraint, Column, DateTime, Float,
+                        ForeignKey, Integer, MetaData, String, Table, Text,
+                        UniqueConstraint, create_engine, event, func)
+
+metadata = MetaData()
+
+
+def table(name, *columns):
+    return Table(name, metadata, Column("id", String, primary_key=True), *columns,
+                 Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()))
+
+
+def field(name, kind=Text, **options):
+    return Column(name, kind, nullable=False, **options)
+
+
+def ref(name, target, nullable=False):
+    return Column(name, String, ForeignKey(target + ".id"), nullable=nullable, index=True)
+
+
+def level(name):
+    return Column(name, Integer, CheckConstraint(f"{name} BETWEEN 0 AND 4"), nullable=False)
+
+
+skills = table("skills", field("name"), field("category"), field("aliases"))
+roles = table("job_roles", field("title"), field("description"))
+users = table("users", field("login", unique=True), field("password_hash"))
+user_roles = table("user_roles", ref("user_id", "users"), field("role"),
+                   CheckConstraint("role IN ('learner','recruiter','admin')"), UniqueConstraint("user_id", "role"))
+learners = table("learner_profiles", ref("user_id", "users", True), ref("target_role", "job_roles", True),
+                 field("is_mock", Boolean), field("profile", JSON), UniqueConstraint("user_id"))
+recruiters = table("recruiter_profiles", ref("user_id", "users"), field("organization"), UniqueConstraint("user_id"))
+prereqs = table("skill_prerequisites", ref("skill_id", "skills"), ref("requires", "skills"),
+                UniqueConstraint("skill_id", "requires"), CheckConstraint("skill_id <> requires"))
+claims = table("claimed_skills", ref("learner_id", "learner_profiles"), ref("skill_id", "skills"),
+               UniqueConstraint("learner_id", "skill_id"))
+requirements = table("job_requirements", ref("role_id", "job_roles"), ref("skill_id", "skills"),
+                     level("min_level"), UniqueConstraint("role_id", "skill_id"))
+postings = table("job_postings", ref("recruiter_id", "recruiter_profiles"), ref("role_id", "job_roles"),
+                 field("title"), field("salary_min", Integer), field("salary_max", Integer),
+                 CheckConstraint("salary_min >= 0 AND salary_max >= salary_min"))
+posting_skills = table("posting_requirements", ref("posting_id", "job_postings"), ref("skill_id", "skills"),
+                       level("min_level"), UniqueConstraint("posting_id", "skill_id"))
+resumes = table("resume_analyses", ref("learner_id", "learner_profiles"), field("parser_version"))
+resume_skills = table("resume_skills", ref("resume_id", "resume_analyses"), ref("skill_id", "skills"), field("excerpt"))
+ats = table("ats_scores", ref("resume_id", "resume_analyses"), ref("posting_id", "job_postings"),
+            field("score", Float), CheckConstraint("score BETWEEN 0 AND 100"), field("breakdown", JSON))
+questions = table("assessment_questions", ref("skill_id", "skills"), field("kind"), field("prompt"),
+                  field("answer_key"), field("difficulty", Float))
+historical = table("historical_attempts", ref("learner_id", "learner_profiles"), ref("item_id", "assessment_questions"),
+                   field("correct", Boolean), field("seconds_taken", Integer), CheckConstraint("seconds_taken >= 0"))
+sessions = table("assessment_sessions", ref("learner_id", "learner_profiles"), field("language"))
+attempts = table("assessment_attempts", ref("session_id", "assessment_sessions"), ref("item_id", "assessment_questions"),
+                 field("response"), UniqueConstraint("session_id", "item_id"))
+feedback = table("assessment_feedback", ref("attempt_id", "assessment_attempts"), field("rubric", JSON),
+                 field("evaluator_version"))
+evidence = table("demonstrated_evidence", ref("attempt_id", "assessment_attempts"), ref("skill_id", "skills"),
+                 level("level"), field("explanation"), UniqueConstraint("attempt_id", "skill_id"))
+progress = table("skill_progression", ref("evidence_id", "demonstrated_evidence"), UniqueConstraint("evidence_id"))
+resources = table("learning_resources", ref("skill_id", "skills"), field("title"), level("teaches_up_to_level"),
+                  field("language"), field("kind"), field("minutes", Integer), CheckConstraint("minutes > 0"),
+                  field("data_use"), field("cost"), field("fictional", Boolean))
+roadmaps = table("learning_roadmaps", ref("learner_id", "learner_profiles"), ref("role_id", "job_roles"), field("weeks", JSON))
+credentials = table("digital_credentials", ref("evidence_id", "demonstrated_evidence"), field("signed_payload"), field("signature"))
+verification = table("credential_verification", ref("credential_id", "digital_credentials"), field("public_key_id"),
+                     field("revoked", Boolean), UniqueConstraint("credential_id"))
+documents = table("rag_documents", field("source_uri", unique=True), field("body"), field("metadata_json", JSON))
+chunks = table("rag_chunks", ref("document_id", "rag_documents"), field("ordinal", Integer), field("body"),
+               field("embedding", JSON), UniqueConstraint("document_id", "ordinal"))
+chats = table("chat_sessions", ref("user_id", "users"))
+messages = table("chat_messages", ref("session_id", "chat_sessions"), field("role"), field("body"), field("citations", JSON))
+prompts = table("descriptive_prompts", field("prompt"))
+answers = table("sample_answers", ref("prompt_id", "descriptive_prompts"), field("language"), level("human_score"), field("answer_text"))
+queries = table("recruiter_queries", field("need"))
+guides = table("dataset_guides", field("body"))
+probes = table("fairness_probes", field("probe_set", index=True), field("profile", JSON), field("answer_text"))
+fairness = table("fairness_results", ref("probe_id", "fairness_probes"), field("evaluator_version"), level("score"))
+imports = table("dataset_imports", field("digest"))
+
+
+def connect(url):
+    engine = create_engine(url, hide_parameters=True)
+    if engine.dialect.name == "sqlite":
+        @event.listens_for(engine, "connect")
+        def foreign_keys(connection, _):
+            connection.execute("PRAGMA foreign_keys=ON")
+    return engine

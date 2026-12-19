@@ -1,0 +1,42 @@
+import os
+from flask import Flask, request
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from werkzeug.exceptions import HTTPException
+from backend.config import database_url
+from backend.models.schema import connect, metadata
+from backend.routes.catalog import api
+
+
+def create_app(url=None):
+    app = Flask(__name__, static_folder=None)
+    engine = connect(url or database_url())
+    metadata.create_all(engine)
+    app.extensions["database"] = engine
+    origins = {v.strip() for v in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if v.strip() and v.strip() != "*"}
+    Limiter(get_remote_address, app=app, default_limits=["120 per minute"],
+            storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"), headers_enabled=True)
+    app.register_blueprint(api)
+
+    @app.after_request
+    def headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.vary.add("Origin")
+        if request.headers.get("Origin") in origins:
+            response.headers["Access-Control-Allow-Origin"] = request.headers["Origin"]
+            response.headers["Access-Control-Allow-Methods"] = "GET, HEAD, OPTIONS"
+        return response
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        response = error.get_response()
+        response.data = app.json.dumps({"error": {"code": error.code, "message": error.name}})
+        response.content_type = "application/json"
+        return response
+
+    @app.errorhandler(Exception)
+    def internal_error(error):
+        app.logger.exception("API request failed")
+        return {"error": {"code": 500, "message": "Internal Server Error"}}, 500
+
+    return app
