@@ -56,7 +56,9 @@ export function AppShell() {
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  className="relative inline-flex items-center rounded-[4px] px-3 py-1.5 text-sm font-medium text-[var(--bb-ink)] no-underline"
+                  className={`relative inline-flex items-center rounded-[4px] px-3 py-1.5 text-sm font-medium no-underline transition-colors ${
+                    active ? 'text-white' : 'text-[var(--bb-ink)] hover:text-[var(--bb-cobalt-text)]'
+                  }`}
                 >
                   {active && <PillIndicator layoutId="desktop-nav-pill" />}
                   <span className="relative z-10">{item.label}</span>
@@ -178,7 +180,7 @@ export function AppShell() {
               key={item.to}
               to={item.to}
               className={`relative flex flex-col items-center justify-center rounded-[4px] py-1 text-[10px] font-medium no-underline ${
-                active ? 'text-[var(--bb-ink)] font-semibold' : 'text-[var(--bb-ink-muted)]'
+                active ? 'text-white font-semibold' : 'text-[var(--bb-ink-muted)]'
               }`}
             >
               {active && <PillIndicator layoutId="mobile-nav-pill" />}

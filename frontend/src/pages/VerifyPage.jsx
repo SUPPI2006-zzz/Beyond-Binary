@@ -67,16 +67,25 @@ export default function VerifyPage() {
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--bb-border)] pb-4">
-            <SplitMark
-              state={markState}
-              showLabel
-              size={30}
-              label={
-                isValid
-                  ? 'Valid & Active Credential'
-                  : (result?.status || 'invalid').replaceAll('_', ' ').toUpperCase()
-              }
-            />
+            <div className="flex items-center gap-3">
+              {isValid && (
+                <span className="bb-success-icon inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bb-lime)] text-[var(--bb-lime-on)]">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M5 12.5L9.8 17L19 7.5" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" className="bb-check-path" />
+                  </svg>
+                </span>
+              )}
+              <SplitMark
+                state={markState}
+                showLabel
+                size={28}
+                label={
+                  isValid
+                    ? 'Valid & Active Credential'
+                    : (result?.status || 'invalid').replaceAll('_', ' ').toUpperCase()
+                }
+              />
+            </div>
             <span className="font-data text-xs px-2.5 py-1 border border-[var(--bb-border-strong)] bg-[var(--bb-bg)]">
               Ed25519 · {result?.signature_valid ? 'SIG OK' : 'SIG INVALID'}
             </span>

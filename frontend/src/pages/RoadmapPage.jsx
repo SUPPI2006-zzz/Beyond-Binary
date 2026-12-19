@@ -111,7 +111,7 @@ export default function RoadmapPage() {
           <span className="bb-label-caps block mb-1">Language</span>
           <div className="inline-flex rounded-[4px] border border-[var(--bb-border-strong)] p-0.5 bg-[var(--bb-surface-elevated)]">
             {[['en', 'EN'], ['kn', 'KN']].map(([c, lbl]) => (
-              <button key={c} type="button" onClick={() => setLanguage(c)} className="relative px-3 py-1 text-xs cursor-pointer">
+              <button key={c} type="button" onClick={() => setLanguage(c)} className={`relative px-3 py-1 text-xs cursor-pointer ${language === c ? 'text-white font-medium' : 'text-[var(--bb-ink)]'}`}>
                 {language === c && <PillIndicator layoutId="rm-lang-pill" />}
                 <span className="relative z-10 font-data">{lbl}</span>
               </button>

@@ -1,17 +1,40 @@
 import { useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { Eye, EyeOff, CheckCircle2, ArrowRight, ArrowLeft, GraduationCap, Briefcase } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { apiRequest } from '../services/api'
 import { SplitMark } from '../components/SplitMark'
 import { ProgressButton, PillIndicator } from '../components/MotionPrimitives'
 
+const ONBOARDING_STEPS = [
+  { num: 1, key: 'account', label: 'Account' },
+  { num: 2, key: 'role', label: 'Role & Goals' },
+  { num: 3, key: 'prefs', label: 'Preferences' },
+  { num: 4, key: 'review', label: 'Review' },
+]
+
+const CAREER_ROLES = [
+  { id: 'J01', title: 'Backend Developer', focus: 'Python, SQL, APIs' },
+  { id: 'J02', title: 'Frontend Developer', focus: 'JavaScript, HTML/CSS, React' },
+  { id: 'J03', title: 'Data Analyst', focus: 'SQL, Pandas, Visualization' },
+  { id: 'J04', title: 'ML Engineer', focus: 'Python, Statistics, ML' },
+]
+
 export default function AuthPage() {
-  const [tab, setTab] = useState('login') // 'login' | 'register' | 'forgot'
+  const [searchParams] = useSearchParams()
+  const initialTab = searchParams.get('tab') === 'register' ? 'register' : 'login'
+
+  const [tab, setTab] = useState(initialTab) // 'login' | 'register' | 'forgot'
+  const [step, setStep] = useState(1) // 1..4 for register onboarding
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [fullName, setFullName] = useState('')
   const [accountType, setAccountType] = useState('learner')
+  const [selectedRole, setSelectedRole] = useState('J01')
+  const [orgName, setOrgName] = useState('')
+  const [language, setLanguage] = useState('en')
+  const [weeklyHours, setWeeklyHours] = useState(6)
   const [consent, setConsent] = useState(false)
   const [showPw, setShowPw] = useState(false)
   const [status, setStatus] = useState('idle')
@@ -47,7 +70,14 @@ export default function AuthPage() {
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth`,
-            data: { full_name: fullName, requested_account_type: accountType },
+            data: {
+              full_name: fullName,
+              requested_account_type: accountType,
+              preferred_language: language,
+              target_role: accountType === 'learner' ? selectedRole : undefined,
+              weekly_hours: accountType === 'learner' ? weeklyHours : undefined,
+              organization_name: accountType === 'recruiter' ? orgName : undefined,
+            },
           },
         })
         if (supaErr) throw supaErr
@@ -70,7 +100,6 @@ export default function AuthPage() {
         await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/auth`,
         })
-        // Generic response to avoid account enumeration
         setMessage('If this email is registered, a password recovery link has been sent.')
       }
       setStatus('idle')
@@ -81,94 +110,336 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-12 md:px-8 space-y-6">
-      <div className="border-b border-[var(--bb-border)] pb-4">
-        <div className="bb-label-caps">Authentication · Supabase Auth</div>
-        <h1 className="font-editorial text-4xl font-semibold mt-1">Sign in or Register</h1>
-      </div>
-
-      <div className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface)] p-3 text-xs">
+    <div className="mx-auto max-w-2xl px-4 py-12 md:px-8 space-y-6">
+      <div className="bb-hero-copy border-b border-[var(--bb-border)] pb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="bb-label-caps">Authentication · Supabase Auth</div>
+          <h1 className="font-editorial text-4xl font-semibold mt-1 text-[var(--bb-ink)]">
+            {tab === 'register' ? 'Create your dossier account' : tab === 'forgot' ? 'Recover access' : 'Sign in to Beyond Binary'}
+          </h1>
+        </div>
         <SplitMark
           state={isSupabaseConfigured ? 'verified' : 'provisional'}
           showLabel
-          label={isSupabaseConfigured ? 'Supabase Auth Configured' : 'Supabase Env Keys Pending (Demo Mode Active)'}
+          label={isSupabaseConfigured ? 'Supabase Configured' : 'Env Keys Pending (Demo Active)'}
         />
       </div>
 
-      <div className="inline-flex rounded-[4px] border border-[var(--bb-border-strong)] p-0.5 bg-[var(--bb-surface-elevated)]">
+      {/* Mode Switcher */}
+      <div className="inline-flex rounded-[6px] border border-[var(--bb-border)] p-1 bg-[var(--bb-surface)]">
         {[['login', 'Login'], ['register', 'Register'], ['forgot', 'Reset Password']].map(([k, lbl]) => (
-          <button key={k} type="button" onClick={() => { setTab(k); setError(null); setMessage(null) }} className="relative px-3 py-1.5 text-xs font-medium cursor-pointer">
+          <button
+            key={k}
+            type="button"
+            onClick={() => { setTab(k); setError(null); setMessage(null); setStep(1) }}
+            className={`relative px-4 py-1.5 text-xs font-medium rounded-[4px] cursor-pointer ${
+              tab === k ? 'text-white' : 'text-[var(--bb-ink-muted)] hover:text-[var(--bb-ink)]'
+            }`}
+          >
             {tab === k && <PillIndicator layoutId="auth-tab-pill" />}
             <span className="relative z-10">{lbl}</span>
           </button>
         ))}
       </div>
 
-      <form onSubmit={handleSubmit} className="bb-dossier-card p-6 space-y-4">
-        {tab === 'register' && (
-          <>
-            <label className="block text-xs space-y-1">
-              <span className="bb-label-caps">Full Name</span>
-              <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 text-sm" />
-            </label>
-            <label className="block text-xs space-y-1">
-              <span className="bb-label-caps">Account Type</span>
-              <select value={accountType} onChange={(e) => setAccountType(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 text-sm">
-                <option value="learner">Learner</option>
-                <option value="recruiter">Recruiter (requires approval)</option>
-              </select>
-            </label>
-          </>
-        )}
+      {/* Multi-step Animated Onboarding Track (Register only) */}
+      {tab === 'register' && (
+        <div className="grid grid-cols-4 gap-2" aria-label="Onboarding progress">
+          {ONBOARDING_STEPS.map((s) => {
+            const done = step > s.num
+            const active = step === s.num
+            return (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => setStep(s.num)}
+                className={`rounded-[6px] border px-3 py-2 text-left transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[var(--bb-cobalt)] bg-[var(--bb-surface-elevated)]'
+                    : done
+                      ? 'border-[var(--bb-emerald)] bg-[var(--bb-surface)]'
+                      : 'border-[var(--bb-border)] bg-[var(--bb-surface)] opacity-70'
+                }`}
+              >
+                <div className="flex items-center justify-between font-data text-[10px] uppercase">
+                  <span>0{s.num}</span>
+                  {done && <CheckCircle2 className="h-3.5 w-3.5 text-[var(--bb-emerald-ink)]" aria-hidden="true" />}
+                </div>
+                <div className="text-xs font-medium mt-0.5 text-[var(--bb-ink)]">{s.label}</div>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
-        <label className="block text-xs space-y-1">
-          <span className="bb-label-caps">Email Address</span>
-          <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 text-sm" />
-        </label>
+      <form onSubmit={handleSubmit} className="bb-reveal-card bb-dossier-card p-6 space-y-5">
+        {/* REGISTER STEP 1: Account Type Choice Cards + Identity */}
+        {tab === 'register' && step === 1 && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Select account type">
+              {[
+                { id: 'learner', title: 'Learner', desc: 'Take adaptive assessments & earn signed skill passports.', icon: GraduationCap },
+                { id: 'recruiter', title: 'Recruiter', desc: 'Discover verified talent & manage postings (approval required).', icon: Briefcase },
+              ].map((opt) => {
+                const Icon = opt.icon
+                const selected = accountType === opt.id
+                return (
+                  <label
+                    key={opt.id}
+                    data-selected={selected}
+                    className="bb-choice-card p-4 flex items-start gap-3"
+                  >
+                    <input
+                      type="radio"
+                      name="account_type"
+                      value={opt.id}
+                      checked={selected}
+                      onChange={() => setAccountType(opt.id)}
+                      className="sr-only"
+                    />
+                    <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] ${selected ? 'bg-[var(--bb-cobalt)] text-white' : 'bg-[var(--bb-surface-elevated)] text-[var(--bb-ink-muted)]'}`}>
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <div className="text-sm font-semibold text-[var(--bb-ink)]">{opt.title}</div>
+                      <div className="text-xs text-[var(--bb-ink-muted)] mt-0.5">{opt.desc}</div>
+                    </div>
+                  </label>
+                )
+              })}
+            </div>
 
-        {tab !== 'forgot' && (
-          <label className="block text-xs space-y-1">
-            <span className="bb-label-caps">Password {tab === 'register' && '(min 12 chars)'}</span>
-            <div className="relative">
-              <input
-                type={showPw ? 'text' : 'password'}
-                required
-                autoComplete={tab === 'register' ? 'new-password' : 'current-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 pr-10 text-sm"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block text-xs space-y-1">
+                <span className="bb-label-caps">Full Name</span>
+                <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 text-sm" />
+              </label>
+              <label className="block text-xs space-y-1">
+                <span className="bb-label-caps">Email Address</span>
+                <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 text-sm" />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block text-xs space-y-1">
+                <span className="bb-label-caps">Password (min 12 chars)</span>
+                <div className="relative">
+                  <input
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 pr-10 text-sm"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPw ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPw((v) => !v)}
+                    className="absolute right-2.5 top-2 text-[var(--bb-ink-muted)] cursor-pointer"
+                  >
+                    {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </label>
+              <label className="block text-xs space-y-1">
+                <span className="bb-label-caps">Confirm Password</span>
+                <input type={showPw ? 'text' : 'password'} required value={confirm} onChange={(e) => setConfirm(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 text-sm" />
+              </label>
+            </div>
+
+            <div className="flex justify-end pt-2">
               <button
                 type="button"
-                aria-label={showPw ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPw((v) => !v)}
-                className="absolute right-2.5 top-2 text-[var(--bb-ink-muted)] cursor-pointer"
+                onClick={() => setStep(2)}
+                className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-cobalt)] px-4 py-2 text-xs font-medium text-white cursor-pointer"
               >
-                {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                <span>Next: Role & Goals</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
-          </label>
+          </div>
         )}
 
-        {tab === 'register' && (
-          <>
-            <label className="block text-xs space-y-1">
-              <span className="bb-label-caps">Confirm Password</span>
-              <input type={showPw ? 'text' : 'password'} required value={confirm} onChange={(e) => setConfirm(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 text-sm" />
-            </label>
+        {/* REGISTER STEP 2: Role Selection / Organization */}
+        {tab === 'register' && step === 2 && (
+          <div className="space-y-4">
+            {accountType === 'learner' ? (
+              <>
+                <div className="bb-label-caps">Select your target career role</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Target career role">
+                  {CAREER_ROLES.map((r) => {
+                    const selected = selectedRole === r.id
+                    return (
+                      <label key={r.id} data-selected={selected} className="bb-choice-card p-3.5 block">
+                        <input
+                          type="radio"
+                          name="career_role"
+                          value={r.id}
+                          checked={selected}
+                          onChange={() => setSelectedRole(r.id)}
+                          className="sr-only"
+                        />
+                        <div className="flex items-center justify-between">
+                          <span className="font-data text-[11px] text-[var(--bb-cobalt-text)]">{r.id}</span>
+                          {selected && <span className="bb-lime-chip rounded-[2px] px-1.5 py-0.5 text-[10px]">Selected</span>}
+                        </div>
+                        <div className="text-sm font-semibold mt-1 text-[var(--bb-ink)]">{r.title}</div>
+                        <div className="text-xs text-[var(--bb-ink-muted)] mt-0.5">{r.focus}</div>
+                      </label>
+                    )
+                  })}
+                </div>
+              </>
+            ) : (
+              <label className="block text-xs space-y-1">
+                <span className="bb-label-caps">Organization Name (Recruiter Approval Required)</span>
+                <input
+                  type="text"
+                  value={orgName}
+                  onChange={(e) => setOrgName(e.target.value)}
+                  placeholder="e.g. Acme Engineering Pvt Ltd"
+                  className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 text-sm"
+                />
+              </label>
+            )}
+
+            <div className="flex items-center justify-between pt-2">
+              <button type="button" onClick={() => setStep(1)} className="inline-flex items-center gap-1 text-xs text-[var(--bb-ink-muted)] cursor-pointer">
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Back</span>
+              </button>
+              <button type="button" onClick={() => setStep(3)} className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-cobalt)] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                <span>Next: Preferences</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* REGISTER STEP 3: Language & Weekly Time Budget */}
+        {tab === 'register' && step === 3 && (
+          <div className="space-y-4">
+            <div>
+              <div className="bb-label-caps mb-2">Preferred Language</div>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { id: 'en', label: 'English', sub: 'Default technical prompts' },
+                  { id: 'kn', label: 'ಕನ್ನಡ (Kannada)', sub: 'Bilingual prompts & feedback' },
+                ].map((l) => (
+                  <label key={l.id} data-selected={language === l.id} className="bb-choice-card p-3.5 block">
+                    <input type="radio" name="lang" value={l.id} checked={language === l.id} onChange={() => setLanguage(l.id)} className="sr-only" />
+                    <div className="text-sm font-semibold text-[var(--bb-ink)]">{l.label}</div>
+                    <div className="text-xs text-[var(--bb-ink-muted)] mt-0.5">{l.sub}</div>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {accountType === 'learner' && (
+              <label className="block text-xs space-y-1">
+                <span className="bb-label-caps">Weekly Learning Time Budget: {weeklyHours} hrs/week</span>
+                <input
+                  type="range"
+                  min={2}
+                  max={25}
+                  value={weeklyHours}
+                  onChange={(e) => setWeeklyHours(Number(e.target.value))}
+                  className="w-full accent-[var(--bb-cobalt)]"
+                />
+              </label>
+            )}
+
+            <div className="flex items-center justify-between pt-2">
+              <button type="button" onClick={() => setStep(2)} className="inline-flex items-center gap-1 text-xs text-[var(--bb-ink-muted)] cursor-pointer">
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Back</span>
+              </button>
+              <button type="button" onClick={() => setStep(4)} className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-cobalt)] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                <span>Next: Review & Submit</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* REGISTER STEP 4: Profile Review & Privacy Consent */}
+        {tab === 'register' && step === 4 && (
+          <div className="space-y-4">
+            <div className="rounded-[6px] border border-[var(--bb-border)] bg-[var(--bb-bg)] p-4 space-y-1.5 text-xs font-data">
+              <div><span className="text-[var(--bb-ink-subtle)]">Name:</span> {fullName || '—'}</div>
+              <div><span className="text-[var(--bb-ink-subtle)]">Email:</span> {email || '—'}</div>
+              <div><span className="text-[var(--bb-ink-subtle)]">Account type:</span> {accountType}</div>
+              <div><span className="text-[var(--bb-ink-subtle)]">Language:</span> {language.toUpperCase()}</div>
+              {accountType === 'learner' && <div><span className="text-[var(--bb-ink-subtle)]">Target role:</span> {selectedRole} · {weeklyHours}h/wk</div>}
+              {accountType === 'recruiter' && <div><span className="text-[var(--bb-ink-subtle)]">Organization:</span> {orgName || 'Pending'}</div>}
+            </div>
+
             <label className="flex items-start gap-2 text-xs text-[var(--bb-ink-muted)] cursor-pointer">
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 accent-[var(--bb-cobalt)]" />
               <span>I consent to Beyond Binary&apos;s privacy policy. Email confirmation is required before account activation.</span>
             </label>
-          </>
+
+            <div className="flex items-center justify-between gap-3">
+              <button type="button" onClick={() => setStep(3)} className="inline-flex items-center gap-1 text-xs text-[var(--bb-ink-muted)] cursor-pointer">
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Back</span>
+              </button>
+              <ProgressButton type="submit" state={status === 'loading' ? 'loading' : 'idle'} className="flex-1">
+                Validate & register
+              </ProgressButton>
+            </div>
+          </div>
         )}
 
-        <ProgressButton type="submit" state={status === 'loading' ? 'loading' : 'idle'} className="w-full">
-          {tab === 'login' ? 'Sign in' : tab === 'register' ? 'Validate & register' : 'Send recovery email'}
-        </ProgressButton>
+        {/* LOGIN & FORGOT PASSWORD */}
+        {tab !== 'register' && (
+          <div className="space-y-4">
+            <label className="block text-xs space-y-1">
+              <span className="bb-label-caps">Email Address</span>
+              <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 text-sm" />
+            </label>
 
-        {message && <div role="status" className="text-xs text-[var(--bb-emerald-ink)] font-medium">{message}</div>}
-        {error && <div role="alert" className="text-xs text-[var(--bb-coral-ink)] font-medium">{error}</div>}
+            {tab === 'login' && (
+              <label className="block text-xs space-y-1">
+                <span className="bb-label-caps">Password</span>
+                <div className="relative">
+                  <input
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-3 py-2 pr-10 text-sm"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPw ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPw((v) => !v)}
+                    className="absolute right-2.5 top-2 text-[var(--bb-ink-muted)] cursor-pointer"
+                  >
+                    {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </label>
+            )}
+
+            <ProgressButton type="submit" state={status === 'loading' ? 'loading' : 'idle'} className="w-full">
+              {tab === 'login' ? 'Sign in' : 'Send recovery email'}
+            </ProgressButton>
+          </div>
+        )}
+
+        {message && (
+          <div role="status" className="bb-success-icon text-xs text-[var(--bb-emerald-ink)] font-medium rounded-[4px] border border-[var(--bb-emerald)] bg-[var(--bb-surface-elevated)] p-3">
+            {message}
+          </div>
+        )}
+        {error && (
+          <div role="alert" className="text-xs text-[var(--bb-coral-ink)] font-medium rounded-[4px] border border-[var(--bb-coral)] bg-[var(--bb-surface-elevated)] p-3">
+            {error}
+          </div>
+        )}
       </form>
     </div>
   )

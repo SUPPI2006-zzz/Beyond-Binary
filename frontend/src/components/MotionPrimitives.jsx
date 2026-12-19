@@ -46,7 +46,7 @@ export function PillIndicator({ layoutId = 'active-pill', className = '' }) {
     return (
       <span
         aria-hidden="true"
-        className={`absolute inset-0 rounded-[4px] bg-[var(--bb-surface)] border border-[var(--bb-border-strong)] ${className}`}
+        className={`absolute inset-0 rounded-[4px] bg-[var(--bb-cobalt)] border border-[var(--bb-cobalt)] ${className}`}
       />
     )
   }
@@ -55,7 +55,7 @@ export function PillIndicator({ layoutId = 'active-pill', className = '' }) {
       layoutId={layoutId}
       transition={config.spring}
       aria-hidden="true"
-      className={`absolute inset-0 rounded-[4px] bg-[var(--bb-surface)] border border-[var(--bb-border-strong)] ${className}`}
+      className={`absolute inset-0 rounded-[4px] bg-[var(--bb-cobalt)] border border-[var(--bb-cobalt)] ${className}`}
     />
   )
 }

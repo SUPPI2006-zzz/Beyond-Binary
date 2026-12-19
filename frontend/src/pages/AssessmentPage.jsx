@@ -122,7 +122,9 @@ export default function AssessmentPage() {
                 key={code}
                 type="button"
                 onClick={() => setLanguage(code)}
-                className="relative px-3 py-1 text-xs font-medium cursor-pointer"
+                className={`relative px-3 py-1 text-xs font-medium cursor-pointer ${
+                  language === code ? 'text-white' : 'text-[var(--bb-ink)]'
+                }`}
               >
                 {language === code && <PillIndicator layoutId="assess-lang-pill" />}
                 <span className="relative z-10">{lbl}</span>
@@ -145,7 +147,9 @@ export default function AssessmentPage() {
             key={m}
             type="button"
             onClick={() => setAssessMode(m)}
-            className="relative px-3 py-1 rounded-[4px] font-data cursor-pointer border border-[var(--bb-border)]"
+            className={`relative px-3 py-1 rounded-[4px] font-data cursor-pointer border border-[var(--bb-border)] ${
+              assessMode === m ? 'text-white' : 'text-[var(--bb-ink)]'
+            }`}
           >
             {assessMode === m && <PillIndicator layoutId="assess-mode-pill" />}
             <span className="relative z-10 uppercase">{m}</span>

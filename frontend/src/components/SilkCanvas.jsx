@@ -1,173 +1,208 @@
 import { useEffect, useRef } from 'react'
-import { usePageVisibility } from '../hooks/useVisibility'
+import { useTheme } from '../context/ThemeContext'
 
 /**
- * Midnight Aurora ambient silk waves, indigo/violet/coral lighting,
- * orbital wireframe rings, sparse particles, and cursor-responsive ripples.
- * Rendered ONLY in Immersive Mode. Pauses when hidden or off-screen.
+ * Flowing Electric Cobalt silk waves, silver orbital wireframe rings,
+ * sparse Acid Lime particles, and cursor-responsive fluid ripples.
+ * Rendered ONLY in Immersive Mode on the landing hero.
+ * Strictly opaque theme base — no frosted/liquid glass UI styling.
  */
 export default function SilkCanvas() {
   const canvasRef = useRef(null)
-  const visible = usePageVisibility()
+  const { theme } = useTheme()
 
   useEffect(() => {
-    if (!visible) return undefined
     const canvas = canvasRef.current
-    if (!canvas) return undefined
+    if (!canvas) return
     const ctx = canvas.getContext('2d')
-    if (!ctx) return undefined
+    if (!ctx) return
 
-    let rafId = 0
-    let inViewport = true
+    let rafId = null
+    let visible = true
+    let inView = true
     let t = 0
-    const pointer = { x: 0.5, y: 0.5, active: false }
+    const pointer = { x: 0.5, y: 0.45, active: false }
     const ripples = []
 
+    const particles = Array.from({ length: 24 }, (_, i) => ({
+      x: ((i * 73) % 100) / 100,
+      y: ((i * 41) % 100) / 100,
+      r: i % 5 === 0 ? 3.2 : 1.8,
+      speed: 0.00018 + (i % 5) * 0.00005,
+      phase: i * 1.1,
+      accent: i % 4 === 0 ? 'lime' : i % 3 === 0 ? 'silver' : 'cobalt',
+    }))
+
     const resize = () => {
-      canvas.width = canvas.offsetWidth || window.innerWidth
-      canvas.height = canvas.offsetHeight || 540
+      const parent = canvas.parentElement
+      const w = parent ? parent.clientWidth : window.innerWidth
+      const h = parent ? parent.clientHeight : 520
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+      canvas.width = Math.max(1, Math.floor(w * dpr))
+      canvas.height = Math.max(1, Math.floor(h * dpr))
+      canvas.style.width = `${w}px`
+      canvas.style.height = `${h}px`
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
-    resize()
-    window.addEventListener('resize', resize)
 
     const onPointerMove = (e) => {
       const rect = canvas.getBoundingClientRect()
       pointer.x = (e.clientX - rect.left) / Math.max(1, rect.width)
       pointer.y = (e.clientY - rect.top) / Math.max(1, rect.height)
-      pointer.active = pointer.x >= 0 && pointer.x <= 1 && pointer.y >= 0 && pointer.y <= 1
-    }
-    const onPointerDown = (e) => {
-      const rect = canvas.getBoundingClientRect()
-      const x = e.clientX - rect.left
-      const y = e.clientY - rect.top
-      if (x >= 0 && x <= rect.width && y >= 0 && y <= rect.height) {
-        ripples.push({ x, y, r: 8, alpha: 0.42 })
-        if (ripples.length > 5) ripples.shift()
+      pointer.active = true
+      if (ripples.length < 4 && Math.random() < 0.07) {
+        ripples.push({ x: e.clientX - rect.left, y: e.clientY - rect.top, r: 8, alpha: 0.34 })
       }
     }
-    window.addEventListener('pointermove', onPointerMove, { passive: true })
-    window.addEventListener('pointerdown', onPointerDown, { passive: true })
 
-    const particles = Array.from({ length: 20 }, (_, i) => ({
-      px: (i * 0.053 + 0.07) % 1,
-      py: (i * 0.14 + 0.1) % 1,
-      r: 1.4 + (i % 3) * 1.1,
-      speed: 0.00042 + (i % 4) * 0.00018,
-    }))
+    const onVisibility = () => {
+      visible = !document.hidden
+      if (visible && inView && !rafId) loop()
+    }
 
-    const observer =
-      typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(([entry]) => {
-            inViewport = entry.isIntersecting
-          })
-        : null
-    observer?.observe(canvas)
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry.isIntersecting
+        if (visible && inView && !rafId) loop()
+      },
+      { threshold: 0.01 }
+    )
 
     const draw = () => {
-      if (inViewport) {
-        const w = canvas.width
-        const h = canvas.height
-        const isDark = document.documentElement.dataset.theme === 'dark'
-        ctx.clearRect(0, 0, w, h)
+      const w = canvas.clientWidth || 800
+      const h = canvas.clientHeight || 480
+      ctx.clearRect(0, 0, w, h)
 
-        // Layered Midnight Aurora ambient glow: violet, indigo, coral
-        const gx = w * (pointer.active ? pointer.x : 0.64)
-        const gy = h * (pointer.active ? pointer.y : 0.40)
+      const isDark = theme === 'dark'
 
-        const violetGlow = ctx.createRadialGradient(gx, gy, 10, gx, gy, Math.max(w, h) * 0.44)
-        violetGlow.addColorStop(0, isDark ? 'rgba(184, 164, 255, 0.22)' : 'rgba(105, 72, 219, 0.12)')
-        violetGlow.addColorStop(0.5, isDark ? 'rgba(67, 56, 202, 0.14)' : 'rgba(67, 56, 202, 0.06)')
-        violetGlow.addColorStop(1, 'rgba(0,0,0,0)')
-        ctx.fillStyle = violetGlow
-        ctx.fillRect(0, 0, w, h)
+      // 1. Ambient Cobalt & subtle Acid Lime illumination over solid Midnight Black / Light bg
+      const g1 = ctx.createRadialGradient(w * 0.22, h * 0.24, 16, w * 0.22, h * 0.24, w * 0.52)
+      g1.addColorStop(0, isDark ? 'rgba(0, 71, 255, 0.28)' : 'rgba(0, 71, 255, 0.11)')
+      g1.addColorStop(1, 'rgba(0, 71, 255, 0)')
+      ctx.fillStyle = g1
+      ctx.fillRect(0, 0, w, h)
 
-        const coralGlow = ctx.createRadialGradient(w * 0.24, h * 0.68, 12, w * 0.24, h * 0.68, Math.max(w, h) * 0.36)
-        coralGlow.addColorStop(0, isDark ? 'rgba(255, 153, 122, 0.16)' : 'rgba(231, 135, 99, 0.14)')
-        coralGlow.addColorStop(0.6, isDark ? 'rgba(255, 153, 122, 0.04)' : 'rgba(255, 209, 184, 0.10)')
-        coralGlow.addColorStop(1, 'rgba(0,0,0,0)')
-        ctx.fillStyle = coralGlow
-        ctx.fillRect(0, 0, w, h)
+      const g2 = ctx.createRadialGradient(w * 0.78, h * 0.62, 10, w * 0.78, h * 0.62, w * 0.44)
+      g2.addColorStop(0, isDark ? 'rgba(204, 255, 0, 0.09)' : 'rgba(204, 255, 0, 0.18)')
+      g2.addColorStop(1, 'rgba(204, 255, 0, 0)')
+      ctx.fillStyle = g2
+      ctx.fillRect(0, 0, w, h)
 
-        // Flowing silk ribbons (violet, indigo, coral, emerald accents)
-        const ribbonPalette = isDark
-          ? ['rgba(184, 164, 255, 0.26)', 'rgba(129, 140, 248, 0.22)', 'rgba(255, 153, 122, 0.20)', 'rgba(84, 230, 177, 0.16)']
-          : ['rgba(105, 72, 219, 0.20)', 'rgba(67, 56, 202, 0.16)', 'rgba(231, 135, 99, 0.20)', 'rgba(22, 138, 98, 0.14)']
+      // 2. Flowing Electric Cobalt liquid silk waves
+      for (let layer = 0; layer < 4; layer++) {
+        ctx.beginPath()
+        const baseY = h * (0.28 + layer * 0.17)
+        const amp = 26 + layer * 10
+        const freq = 0.0046 - layer * 0.0005
+        const speed = t * (0.011 + layer * 0.003)
 
-        for (let i = 0; i < 6; i++) {
-          ctx.beginPath()
-          ctx.lineWidth = i < 2 ? 1.6 : 1.0
-          ctx.strokeStyle = ribbonPalette[i % ribbonPalette.length]
-          const parallaxShift = (pointer.x - 0.5) * (10 + i * 5)
-          for (let x = 0; x <= w; x += 22) {
-            const y =
-              h * 0.48 +
-              Math.sin(x * 0.0038 + t + i * 0.95) * (34 + i * 13) +
-              Math.cos(x * 0.0021 - t * 0.65 + i) * 18 +
-              parallaxShift * 0.35
-            if (x === 0) ctx.moveTo(x, y)
-            else ctx.lineTo(x, y)
-          }
-          ctx.stroke()
+        ctx.moveTo(0, h)
+        for (let x = 0; x <= w; x += 18) {
+          const pxOffset = pointer.active ? (pointer.x - x / w) * 14 : 0
+          const y =
+            baseY +
+            Math.sin(x * freq + speed + layer * 1.1) * amp +
+            Math.cos(x * freq * 1.8 - speed * 0.6) * (amp * 0.4) +
+            Math.sin((x + pxOffset) * 0.01) * 5
+          ctx.lineTo(x, y)
         }
+        ctx.lineTo(w, h)
+        ctx.closePath()
 
-        // Orbital wireframe rings
-        const ox = w * 0.78 + (pointer.x - 0.5) * -18
-        const oy = h * 0.46 + (pointer.y - 0.5) * -12
-        ctx.save()
-        ctx.translate(ox, oy)
-        for (let k = 0; k < 2; k++) {
-          ctx.rotate(t * (k === 0 ? 0.18 : -0.14))
-          ctx.beginPath()
-          ctx.strokeStyle = k === 0 ? ribbonPalette[0] : ribbonPalette[2]
-          ctx.lineWidth = 1.1
-          ctx.ellipse(0, 0, 112 - k * 26, 44 + k * 14, 0.45 * k, 0, Math.PI * 2)
-          ctx.stroke()
+        const grad = ctx.createLinearGradient(0, baseY - amp, w, h)
+        if (layer === 2) {
+          grad.addColorStop(0, isDark ? 'rgba(204, 255, 0, 0.06)' : 'rgba(204, 255, 0, 0.11)')
+          grad.addColorStop(1, 'rgba(0, 71, 255, 0)')
+        } else {
+          grad.addColorStop(0, isDark ? `rgba(0, 71, 255, ${0.14 - layer * 0.025})` : `rgba(0, 71, 255, ${0.07 - layer * 0.012})`)
+          grad.addColorStop(1, isDark ? 'rgba(11, 11, 11, 0)' : 'rgba(247, 248, 250, 0)')
         }
-        ctx.restore()
+        ctx.fillStyle = grad
+        ctx.fill()
 
-        // Sparse floating particles
-        ctx.fillStyle = isDark ? 'rgba(184, 164, 255, 0.45)' : 'rgba(105, 72, 219, 0.28)'
-        for (const p of particles) {
-          p.py = (p.py - p.speed + 1) % 1
-          const px = p.px * w + Math.sin(t + p.py * 6) * 8
-          const py = p.py * h
-          ctx.beginPath()
-          ctx.arc(px, py, p.r, 0, Math.PI * 2)
-          ctx.fill()
-        }
-
-        // Cursor-responsive fluid ripples
-        for (let i = ripples.length - 1; i >= 0; i--) {
-          const rp = ripples[i]
-          rp.r += 2.6
-          rp.alpha -= 0.008
-          if (rp.alpha <= 0) {
-            ripples.splice(i, 1)
-            continue
-          }
-          ctx.beginPath()
-          ctx.strokeStyle = isDark
-            ? `rgba(255, 153, 122, ${rp.alpha.toFixed(3)})`
-            : `rgba(105, 72, 219, ${rp.alpha.toFixed(3)})`
-          ctx.lineWidth = 1.2
-          ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2)
-          ctx.stroke()
-        }
-
-        t += 0.009
+        ctx.strokeStyle =
+          layer === 1
+            ? (isDark ? 'rgba(204, 255, 0, 0.24)' : 'rgba(61, 82, 0, 0.18)')
+            : (isDark ? 'rgba(0, 71, 255, 0.42)' : 'rgba(0, 71, 255, 0.22)')
+        ctx.lineWidth = 1.2
+        ctx.stroke()
       }
-      rafId = window.requestAnimationFrame(draw)
+
+      // 3. Silver orbital wireframe ring (right side behind hero showcase)
+      const cx = w * 0.78 + (pointer.active ? (pointer.x - 0.5) * 16 : 0)
+      const cy = h * 0.46 + (pointer.active ? (pointer.y - 0.5) * 12 : 0)
+      ctx.save()
+      ctx.translate(cx, cy)
+      ctx.rotate(t * 0.0022)
+      ctx.strokeStyle = isDark ? 'rgba(217, 217, 217, 0.18)' : 'rgba(11, 11, 11, 0.1)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.ellipse(0, 0, Math.min(w, h) * 0.34, Math.min(w, h) * 0.11, 0.32, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.strokeStyle = isDark ? 'rgba(0, 71, 255, 0.32)' : 'rgba(0, 71, 255, 0.18)'
+      ctx.beginPath()
+      ctx.ellipse(0, 0, Math.min(w, h) * 0.26, Math.min(w, h) * 0.085, -0.55, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+
+      // 4. Sparse Cobalt, Silver & Acid Lime floating particles
+      for (const p of particles) {
+        const px = ((p.x + t * p.speed) % 1) * w
+        const py = p.y * h + Math.sin(t * 0.015 + p.phase) * 12
+        ctx.beginPath()
+        ctx.arc(px, py, p.r, 0, Math.PI * 2)
+        if (p.accent === 'lime') {
+          ctx.fillStyle = isDark ? 'rgba(204, 255, 0, 0.65)' : 'rgba(109, 145, 0, 0.55)'
+        } else if (p.accent === 'silver') {
+          ctx.fillStyle = isDark ? 'rgba(217, 217, 217, 0.45)' : 'rgba(82, 88, 102, 0.35)'
+        } else {
+          ctx.fillStyle = isDark ? 'rgba(0, 71, 255, 0.62)' : 'rgba(0, 71, 255, 0.42)'
+        }
+        ctx.fill()
+      }
+
+      // 5. Cursor-responsive fluid ripples
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i]
+        rp.r += 2.2
+        rp.alpha -= 0.008
+        if (rp.alpha <= 0) {
+          ripples.splice(i, 1)
+          continue
+        }
+        ctx.beginPath()
+        ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2)
+        ctx.strokeStyle = isDark ? `rgba(204, 255, 0, ${rp.alpha * 0.8})` : `rgba(0, 71, 255, ${rp.alpha})`
+        ctx.lineWidth = 1.1
+        ctx.stroke()
+      }
     }
-    rafId = window.requestAnimationFrame(draw)
+
+    const loop = () => {
+      if (!visible || !inView) {
+        rafId = null
+        return
+      }
+      t += 1
+      draw()
+      rafId = requestAnimationFrame(loop)
+    }
+
+    resize()
+    io.observe(canvas)
+    window.addEventListener('resize', resize)
+    window.addEventListener('pointermove', onPointerMove, { passive: true })
+    document.addEventListener('visibilitychange', onVisibility)
+    loop()
 
     return () => {
-      window.cancelAnimationFrame(rafId)
-      observer?.disconnect()
+      if (rafId) cancelAnimationFrame(rafId)
+      io.disconnect()
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [visible])
+  }, [theme])
 
   return (
     <canvas

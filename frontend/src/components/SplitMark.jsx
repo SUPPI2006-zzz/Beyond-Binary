@@ -4,7 +4,7 @@ const STATUS_META = {
   verified: { label: 'Verified', icon: Check, color: 'var(--bb-emerald)', ink: 'var(--bb-emerald-ink)' },
   confirmed: { label: 'Confirmed', icon: Check, color: 'var(--bb-emerald)', ink: 'var(--bb-emerald-ink)' },
   completed: { label: 'Completed', icon: Check, color: 'var(--bb-emerald)', ink: 'var(--bb-emerald-ink)' },
-  provisional: { label: 'Provisional', icon: Clock, color: 'var(--bb-violet)', ink: 'var(--bb-violet)' },
+  provisional: { label: 'Provisional', icon: Clock, color: 'var(--bb-cobalt)', ink: 'var(--bb-cobalt-text)' },
   unverified: { label: 'Unverified', icon: AlertTriangle, color: 'var(--bb-coral)', ink: 'var(--bb-coral-ink)' },
   missing: { label: 'Missing evidence', icon: Minus, color: 'var(--bb-coral)', ink: 'var(--bb-coral-ink)' },
   invalid: { label: 'Invalid', icon: XCircle, color: 'var(--bb-coral)', ink: 'var(--bb-coral-ink)' },

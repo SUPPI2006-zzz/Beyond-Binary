@@ -45,7 +45,7 @@ test('live full-stack browser smoke, theme/motion persistence, mobile layout, an
 
   // 7. Auth page renders honestly
   await page.goto('/auth')
-  await expect(page.getByRole('heading', { name: 'Sign in or Register' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Sign in to Beyond Binary/i })).toBeVisible()
 
   // 8. RAG Career Assistant
   await page.goto('/assistant')
