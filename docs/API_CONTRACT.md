@@ -143,6 +143,36 @@ Response (`200 OK`):
 {"data":{"adaptation":{"new_target_difficulty":0.1,"reason":"difficulty_increased_after_strong_answer","skill_id":"S01"},"attempt_id":"AT-...","complete":false,"evaluation":{"evaluation_method":"deterministic_rubric_fallback","feedback_language":"en","review_status":"limited_confidence_fallback","score":4},"evidence_id":"EV-...","skill_profile_update":{"confidence":0.53,"estimated_level":2,"evidence_count":1,"skill_id":"S01"}}}
 ~~~
 
+## Implemented Skill Gap, Career Matching & Roadmap Endpoints (Phase 4)
+
+All roadmap and gap endpoints are restricted to synthetic mock learners (`is_mock = true`) and enforce `learner_id` ownership checks. Rate limit is 60 requests/minute per IP.
+
+| Method and path under /api | Request | Response data |
+|---|---|---|
+| POST /skill-gap/analyze | JSON: `learner_id`, optional `role_id`, `language` (`en`\|`kn`), `skill_weights` | `confirmed_readiness`, `provisional_readiness`, per-skill gaps, `recommended_learning_sequence`, `dashboard` |
+| GET /learners/{id}/role-matches | Query: `sort_by` (`confirmed_readiness`\|`fewest_remaining`\|`lowest_effort`\|`interest_match`), `language` | Ranked readiness across all 8 organizer roles |
+| GET /skills/{id}/prerequisites | None | Direct/transitive prerequisites, `ordered_learning_sequence`, and graph nodes/edges |
+| POST /roadmaps/generate | JSON: `learner_id`, optional `role_id`, `weekly_hours` (1..60), `language`, `skill_weights` | 201 with `roadmap_id`, `version`, `weeks`, `ordered_skills`, `rag_context` |
+| GET /roadmaps/{id} | Query: `learner_id` | Stored roadmap, `weeks`, and `progress` |
+| GET /learners/{id}/roadmaps | None | Historical roadmap versions for the mock learner |
+| PATCH /roadmaps/{id}/progress | JSON: `learner_id`, `activity_id`, `status` (`started`\|`completed`) | Updates activity completion without altering demonstrated proficiency |
+| POST /roadmaps/{id}/recalculate | JSON: `learner_id`, optional `role_id`, `weekly_hours`, `language` | Creates new roadmap version preserving completed activities and skipping satisfied skills |
+| GET /learners/{id}/readiness-history | None | Chronological `confirmed_readiness` and `provisional_readiness` snapshots |
+
+### Recorded Phase 4 examples
+
+POST /api/skill-gap/analyze
+
+~~~json
+{"learner_id":"L030","role_id":"J01"}
+~~~
+
+Response (`200 OK`):
+
+~~~json
+{"data":{"confirmed_readiness":0.0,"evidence_completeness_pct":0.0,"learner_id":"L030","metric_name":"Beyond Binary Readiness Estimate","provisional_readiness":0.0,"recommended_learning_sequence":["S01","S04","S05","S06","S07","S18","S32"],"requirements_satisfied":0,"total_requirements":7}}
+~~~
+
 ## Proposed interfaces for later phases
 
 These routes are design contracts. Clients can use fixtures during parallel development. IDs are opaque strings unless the catalog format above applies. All request bodies are JSON except the upload. Successful creations return 201 and other successful calls return 200, wrapped in data. Collection routes use the catalog pagination envelope. Language values for application-generated content are en or kn. Times are UTC ISO 8601. Amounts are integer INR per year.

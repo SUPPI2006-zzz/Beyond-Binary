@@ -203,3 +203,56 @@ def build_learner_rag_context(
         "latest_resume_context": resume_ctx,
         "privacy_scope": "private_learner_context_only",
     }
+
+
+def build_roadmap_rag_context(
+    conn: Connection,
+    *,
+    learner_id: str,
+    roadmap_id: str | None = None,
+    gap_report: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Build Phase 4 authorized RAG context with skill gaps, prerequisites, and weekly roadmap."""
+    base = build_learner_rag_context(conn, learner_id=learner_id)
+    if base is None:
+        return None
+
+    roadmap_row = None
+    if roadmap_id:
+        roadmap_row = conn.execute(
+            select(db.roadmaps).where(db.roadmaps.c.id == roadmap_id, db.roadmaps.c.learner_id == learner_id)
+        ).mappings().one_or_none()
+    else:
+        roadmap_row = conn.execute(
+            select(db.roadmaps)
+            .where(db.roadmaps.c.learner_id == learner_id)
+            .order_by(db.roadmaps.c.created_at.desc())
+            .limit(1)
+        ).mappings().first()
+
+    roadmap_summary = None
+    if roadmap_row:
+        completed_activities = [
+            dict(r)
+            for r in conn.execute(
+                select(db.roadmap_progress.c.activity_id, db.roadmap_progress.c.skill_id, db.roadmap_progress.c.status)
+                .where(db.roadmap_progress.c.roadmap_id == roadmap_row["id"])
+            ).mappings()
+        ]
+        roadmap_summary = {
+            "source_id": roadmap_row["id"],
+            "role_id": roadmap_row["role_id"],
+            "version": roadmap_row["version"],
+            "weekly_hours": roadmap_row["weekly_hours"],
+            "readiness_snapshot": roadmap_row["readiness_snapshot"],
+            "ordered_skills": roadmap_row["skill_dependencies"],
+            "weeks": roadmap_row["weeks"],
+            "completion_state": completed_activities,
+        }
+
+    return {
+        **base,
+        "context_type": "authorized_learner_career_roadmap_context",
+        "gap_analysis": gap_report,
+        "active_roadmap": roadmap_summary,
+    }

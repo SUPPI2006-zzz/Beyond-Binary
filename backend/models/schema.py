@@ -112,7 +112,21 @@ integrity_flags = table("integrity_flags", ref("session_id", "assessment_session
 resources = table("learning_resources", ref("skill_id", "skills"), field("title"), level("teaches_up_to_level"),
                   field("language"), field("kind"), field("minutes", Integer), CheckConstraint("minutes > 0"),
                   field("data_use"), field("cost"), field("fictional", Boolean))
-roadmaps = table("learning_roadmaps", ref("learner_id", "learner_profiles"), ref("role_id", "job_roles"), field("weeks", JSON))
+roadmaps = table("learning_roadmaps", ref("learner_id", "learner_profiles"), ref("role_id", "job_roles"),
+                 field("version", Integer), field("weekly_hours", Integer), field("language"),
+                 field("status"), Column("parent_roadmap_id", String, nullable=True),
+                 field("readiness_snapshot", JSON), field("skill_dependencies", JSON),
+                 field("weeks", JSON))
+roadmap_progress = table("roadmap_progress", ref("roadmap_id", "learning_roadmaps"),
+                         ref("learner_id", "learner_profiles"), field("activity_id"),
+                         ref("skill_id", "skills"), Column("resource_id", String, nullable=True),
+                         field("status"), Column("completed_at", DateTime(timezone=True), nullable=True),
+                         UniqueConstraint("roadmap_id", "activity_id"))
+readiness_history = table("readiness_history", ref("learner_id", "learner_profiles"),
+                          ref("role_id", "job_roles"), field("confirmed_readiness", Float),
+                          field("provisional_readiness", Float), field("evidence_completeness", Float),
+                          field("requirements_satisfied", Integer), field("total_requirements", Integer),
+                          field("trigger_event"), field("details", JSON))
 credentials = table("digital_credentials", ref("evidence_id", "demonstrated_evidence"), field("signed_payload"), field("signature"))
 verification = table("credential_verification", ref("credential_id", "digital_credentials"), field("public_key_id"),
                      field("revoked", Boolean), UniqueConstraint("credential_id"))

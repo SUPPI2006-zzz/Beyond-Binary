@@ -8,6 +8,7 @@ from backend.models.schema import connect, metadata
 from backend.routes.assessments import assessments_api
 from backend.routes.catalog import api
 from backend.routes.resumes import resumes_api
+from backend.routes.roadmaps import roadmaps_api
 
 
 def create_app(url=None):
@@ -20,9 +21,11 @@ def create_app(url=None):
                       storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"), headers_enabled=True)
     limiter.limit("30 per minute")(resumes_api)
     limiter.limit("60 per minute")(assessments_api)
+    limiter.limit("60 per minute")(roadmaps_api)
     app.register_blueprint(api)
     app.register_blueprint(resumes_api)
     app.register_blueprint(assessments_api)
+    app.register_blueprint(roadmaps_api)
 
     @app.after_request
     def headers(response):
@@ -30,7 +33,7 @@ def create_app(url=None):
         response.vary.add("Origin")
         if request.headers.get("Origin") in origins:
             response.headers["Access-Control-Allow-Origin"] = request.headers["Origin"]
-            response.headers["Access-Control-Allow-Methods"] = "GET, HEAD, POST, DELETE, OPTIONS"
+            response.headers["Access-Control-Allow-Methods"] = "GET, HEAD, POST, PATCH, DELETE, OPTIONS"
         return response
 
     @app.errorhandler(HTTPException)
