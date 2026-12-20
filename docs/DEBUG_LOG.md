@@ -22,3 +22,9 @@
 - Added `GET /api/onboarding/preferences/<learner_id>` and `PUT /api/onboarding/preferences/<learner_id>` storing onboarding state in an additive `onboarding_preferences` table on live Neon PostgreSQL 18.7 (`PUT_PERSISTED=True`, `GET_PROFILE=college_student HOURS=8`).
 - Upgraded `POST /api/onboarding/recommend` to use live **`gemini-3.5-flash-lite`** (`REC_METHOD=live_gemini_career_discovery`) with automatic deterministic fallback.
 - Wired `OnboardingPage.jsx` to restore saved preferences on mount, persist preferences on submission, and display database-saved & AI-source indicators.
+
+## 2026-12-20 — Phase 9.5 Onboarding Ownership Audit & Gemini Provider Routing
+- **Security Fix**: Audited and secured `GET /api/onboarding/preferences/<learner_id>` and `PUT /api/onboarding/preferences/<learner_id>` with `_authorize_preferences_access()` in `backend/routes/onboarding.py`. Verified JWT ownership (`sub` / `me`) is enforced whenever a Bearer token is supplied or in `production`, rejecting cross-user tampering with `403 Forbidden` and unauthenticated prod requests with `401 Unauthorized`. Dev unauthenticated access is restricted to `is_mock = true` synthetic learners only.
+- **Bug Fixed**: `GET /api/onboarding/catalog` referenced non-existent `db.roles.c.level`, causing `500 Internal Server Error`. Fixed to `db.roles.c.description` (verified live `200 OK`).
+- **AI Provider Switch**: Set `AI_PROVIDER=gemini` in `backend/.env` & `backend/.env.example`, and replaced deprecated `gemini-2.0-flash` in `backend/services/ai_evaluator.py` with `GEMINI_GENERATION_MODEL` defaulting to `gemini-3.5-flash-lite` (avoiding repeated calls to exhausted OpenAI quota).
+- **Tests**: Added `backend/tests/test_onboarding_security.py` — isolated suite now **`59 passed in 8.59s`**.

@@ -10,9 +10,10 @@ from typing import Any
 
 from flask import Blueprint, current_app, request
 from sqlalchemy import select, text
-from werkzeug.exceptions import BadRequest
 
 from backend.models import schema as db
+from backend.middleware.auth import verify_bearer_token
+from werkzeug.exceptions import BadRequest, Forbidden, Unauthorized
 
 onboarding_api = Blueprint("onboarding", __name__, url_prefix="/api/onboarding")
 _LEARNER_RE = re.compile(r"^L[0-9]{3}$")
@@ -208,8 +209,8 @@ def get_onboarding_catalog():
     engine = current_app.extensions["database"]
     with engine.connect() as conn:
         organizer_roles = [
-            {"id": r["id"], "title": r["title"], "level": r["level"], "source": "organizer"}
-            for r in conn.execute(select(db.roles.c.id, db.roles.c.title, db.roles.c.level).order_by(db.roles.c.id)).mappings()
+            {"id": r["id"], "title": r["title"], "description": r["description"], "source": "organizer"}
+            for r in conn.execute(select(db.roles.c.id, db.roles.c.title, db.roles.c.description).order_by(db.roles.c.id)).mappings()
         ]
     return {
         "data": {
@@ -256,26 +257,53 @@ def recommend_paths():
     }
 
 
-@onboarding_api.get("/preferences/<learner_id>")
-def get_preferences(learner_id: str):
+def _authorize_preferences_access(conn, learner_id: str) -> str:
+    """
+    Strictly enforce ownership on onboarding preferences:
+    - If a Bearer token is supplied (or in production), verify JWT and bind ownership
+      exclusively to the verified subject (rejecting cross-learner URL tampering with 403).
+    - In development demo mode without a Bearer token, only permit explicitly flagged
+      synthetic mock learner records (is_mock = true).
+    """
+    auth_header = request.headers.get("Authorization", "")
+    is_prod = os.environ.get("BEYOND_BINARY_ENV", "development").strip().lower() == "production"
+
+    if auth_header.startswith("Bearer ") or is_prod:
+        if not auth_header.startswith("Bearer "):
+            raise Unauthorized("Authentication required.")
+        claims = verify_bearer_token(auth_header[7:].strip())
+        sub = claims["sub"]
+        if learner_id not in {sub, "me"}:
+            raise Forbidden("Cannot access or modify another learner's onboarding preferences.")
+        return sub
+
     if not _LEARNER_RE.fullmatch(learner_id):
         raise BadRequest("Invalid learner_id format.")
+    row = conn.execute(
+        select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)
+    ).mappings().one_or_none()
+    if row is None or not row["is_mock"]:
+        raise Forbidden("Unauthenticated access is restricted to synthetic demo learners only.")
+    return learner_id
+
+
+@onboarding_api.get("/preferences/<learner_id>")
+def get_preferences(learner_id: str):
     engine = current_app.extensions["database"]
     with engine.begin() as conn:
+        owner_id = _authorize_preferences_access(conn, learner_id)
         _ensure_onboarding_table(conn)
         row = conn.execute(
             text("SELECT payload_json, updated_at FROM onboarding_preferences WHERE learner_id = :lid"),
-            {"lid": learner_id},
+            {"lid": owner_id},
         ).mappings().one_or_none()
     if not row:
         return {"data": None}
-    return {"data": {**json.loads(row["payload_json"]), "updated_at": row["updated_at"]}}
+    return {"data": {**json.loads(row["payload_json"]), "learner_id": owner_id, "updated_at": row["updated_at"]}}
 
 
 @onboarding_api.put("/preferences/<learner_id>")
 def save_preferences(learner_id: str):
-    if not _LEARNER_RE.fullmatch(learner_id):
-        raise BadRequest("Invalid learner_id format.")
     payload = request.get_json(silent=True) or {}
     clean = {
         "profile_id": str(payload.get("profile_id", "beginner"))[:40],
@@ -288,6 +316,7 @@ def save_preferences(learner_id: str):
     now_iso = datetime.now(timezone.utc).isoformat()
     engine = current_app.extensions["database"]
     with engine.begin() as conn:
+        owner_id = _authorize_preferences_access(conn, learner_id)
         _ensure_onboarding_table(conn)
         conn.execute(
             text(
@@ -298,6 +327,6 @@ def save_preferences(learner_id: str):
                 SET payload_json = EXCLUDED.payload_json, updated_at = EXCLUDED.updated_at
                 """
             ),
-            {"lid": learner_id, "payload": json.dumps(clean), "ts": now_iso},
+            {"lid": owner_id, "payload": json.dumps(clean), "ts": now_iso},
         )
-    return {"data": {**clean, "learner_id": learner_id, "updated_at": now_iso, "persisted": True}}
+    return {"data": {**clean, "learner_id": owner_id, "updated_at": now_iso, "persisted": True}}

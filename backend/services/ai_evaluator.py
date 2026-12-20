@@ -258,7 +258,8 @@ class LLMEvaluationProvider(AnswerEvaluationProvider):
 
     def _call_provider(self, provider: str, api_key: str, system_prompt: str, user_payload: str) -> str:
         if provider == "gemini":
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+            model = os.environ.get("GEMINI_GENERATION_MODEL", "gemini-3.5-flash-lite")
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
             body = json.dumps({
                 "contents": [{"parts": [{"text": f"{system_prompt}\n\n{user_payload}"}]}],
                 "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
