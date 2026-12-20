@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, CheckCircle2, ArrowRight, ArrowLeft, GraduationCap, Briefcase } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { isNeonAuthConfigured, neonAuthClient } from '../lib/neonAuth'
@@ -30,8 +30,9 @@ const CAREER_ROLES = [
 ]
 
 export default function AuthPage() {
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { refreshSession } = useAuth()
+  const { applyNeonSession, refreshSession, isAuthenticated, user, signOut } = useAuth()
   const initialTab = searchParams.get('tab') === 'register' ? 'register' : 'login'
 
   const [tab, setTab] = useState(initialTab) // 'login' | 'register' | 'forgot'
@@ -109,9 +110,13 @@ export default function AuthPage() {
             name: fullName.trim(),
           })
           if (res?.error) throw new Error(res.error.message || 'Neon Auth registration failed.')
+          if (res?.data?.user) {
+            applyNeonSession(res.data)
+          }
           await refreshSession()
-          setMessage('Account created with Neon Auth! You are now signed in.')
+          setMessage('Account created with Neon Auth! Redirecting to your workspace...')
           setStatus('idle')
+          navigate(accountType === 'recruiter' ? '/recruiter' : '/onboarding', { replace: true })
           return
         }
         if (!isSupabaseConfigured || !supabase) {
@@ -143,9 +148,13 @@ export default function AuthPage() {
             password,
           })
           if (res?.error) throw new Error(res.error.message || 'Invalid email or password.')
+          if (res?.data?.user) {
+            applyNeonSession(res.data)
+          }
           await refreshSession()
-          setMessage('Signed in successfully with Neon Auth.')
+          setMessage('Signed in successfully with Neon Auth. Redirecting...')
           setStatus('idle')
+          navigate('/learner', { replace: true })
           return
         }
         if (!isSupabaseConfigured || !supabase) {
@@ -226,7 +235,9 @@ export default function AuthPage() {
         <div className="lg:col-span-7 bg-[var(--bb-surface)] p-6 md:p-8 space-y-6">
           <div className="bb-hero-copy border-b border-[var(--bb-border)] pb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <div className="bb-label-caps">Authentication · Supabase Auth</div>
+              <div className="bb-label-caps">
+                Authentication · {isNeonAuthConfigured ? 'Neon Auth' : 'Supabase Auth'}
+              </div>
               <h1 className="font-editorial text-3xl font-bold mt-1 text-[var(--bb-ink)]">
                 {tab === 'register' ? 'Create your dossier account' : tab === 'forgot' ? 'Recover access' : 'Sign in to Beyond Binary'}
               </h1>
@@ -243,6 +254,33 @@ export default function AuthPage() {
               }
             />
           </div>
+
+          {isAuthenticated && user && (
+            <div className="rounded-[8px] border border-[var(--bb-emerald)] bg-[var(--bb-surface-elevated)] p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5">
+                <div className="font-semibold text-[var(--bb-emerald-ink)]">
+                  Signed in as {user.name || user.email}
+                </div>
+                <div className="font-data text-[11px] text-[var(--bb-ink-muted)]">{user.email}</div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/learner')}
+                  className="rounded-[4px] bg-[var(--bb-cobalt)] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
+                >
+                  Open Dashboard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => signOut()}
+                  className="rounded-[4px] border border-[var(--bb-border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--bb-ink)] cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          )}
 
       {/* Mode Switcher */}
       <div className="inline-flex rounded-[6px] border border-[var(--bb-border)] p-1 bg-[var(--bb-surface)]">

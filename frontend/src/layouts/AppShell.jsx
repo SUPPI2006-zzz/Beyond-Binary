@@ -14,9 +14,12 @@ import {
   SlidersHorizontal,
   X,
   LogIn,
+  LogOut,
+  UserCheck,
 } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
 import { useMotionMode } from '../context/MotionContext'
+import { useAuth } from '../context/AuthContext'
 import { MOTION_MODES, MOTION_MODE_LABELS } from '../animations/config'
 import { SplitMark } from '../components/SplitMark'
 import { PillIndicator, OriginMenu } from '../components/MotionPrimitives'
@@ -38,8 +41,10 @@ const NAV_ITEMS = [
 export function AppShell() {
   const { theme, toggleTheme } = useTheme()
   const { mode, setMode, config, prefersReduced } = useMotionMode()
+  const { isAuthenticated, user, signOut } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const location = useLocation()
+  const displayName = user?.name || user?.user_metadata?.full_name || (user?.email ? user.email.split('@')[0] : 'Account')
 
   return (
     <div className="relative min-h-screen flex flex-col bg-[var(--bb-bg)] text-[var(--bb-ink)]">
@@ -131,13 +136,35 @@ export function AppShell() {
               )}
             </OriginMenu>
 
-            <NavLink
-              to="/auth"
-              className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-violet)] px-3 py-1.5 text-xs font-medium text-[var(--bb-violet-ink)] no-underline"
-            >
-              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Sign In</span>
-            </NavLink>
+            {isAuthenticated ? (
+              <div className="flex items-center gap-1.5">
+                <NavLink
+                  to="/learner"
+                  title={user?.email || displayName}
+                  className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--bb-emerald)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--bb-ink)] no-underline"
+                >
+                  <UserCheck className="h-3.5 w-3.5 text-[var(--bb-emerald-ink)]" aria-hidden="true" />
+                  <span className="hidden sm:inline max-w-[120px] truncate">{displayName}</span>
+                </NavLink>
+                <button
+                  type="button"
+                  onClick={() => signOut()}
+                  aria-label="Sign out"
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--bb-ink)] hover:border-[var(--bb-coral)] cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Sign Out</span>
+                </button>
+              </div>
+            ) : (
+              <NavLink
+                to="/auth"
+                className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-violet)] px-3 py-1.5 text-xs font-medium text-[var(--bb-violet-ink)] no-underline"
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Sign In</span>
+              </NavLink>
+            )}
 
             <button
               type="button"
@@ -220,9 +247,28 @@ export function AppShell() {
                 {item.label}
               </NavLink>
             ))}
-            <NavLink to="/auth" onClick={() => setDrawerOpen(false)} className="py-2 text-sm font-semibold text-[var(--bb-violet)] no-underline">
-              Sign In / Register
-            </NavLink>
+            {isAuthenticated ? (
+              <div className="space-y-2 pt-1">
+                <div className="text-xs font-data text-[var(--bb-emerald-ink)] truncate">
+                  Signed in: {user?.email || displayName}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    signOut()
+                    setDrawerOpen(false)
+                  }}
+                  className="inline-flex items-center gap-1.5 py-1.5 text-sm font-semibold text-[var(--bb-coral-ink)] cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            ) : (
+              <NavLink to="/auth" onClick={() => setDrawerOpen(false)} className="py-2 text-sm font-semibold text-[var(--bb-violet)] no-underline">
+                Sign In / Register
+              </NavLink>
+            )}
           </div>
         </div>
       )}
