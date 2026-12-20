@@ -117,7 +117,7 @@ export default function AssessmentPage() {
         <div>
           <span className="bb-label-caps block mb-1">Language</span>
           <div className="inline-flex rounded-[4px] border border-[var(--bb-border-strong)] p-0.5 bg-[var(--bb-surface-elevated)]">
-            {[['en', 'English'], ['kn', 'ಕನ್ನಡ']].map(([code, lbl]) => (
+            {[['en', 'English'], ['kn', 'ಕನ್ನಡ'], ['hi', 'हिन्दी']].map(([code, lbl]) => (
               <button
                 key={code}
                 type="button"
@@ -202,7 +202,13 @@ export default function AssessmentPage() {
             value={responseText}
             onChange={(e) => setResponseText(e.target.value)}
             rows={5}
-            placeholder={language === 'kn' ? 'ನಿಮ್ಮ ಉತ್ತರವನ್ನು ಕನ್ನಡ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಬರೆಯಿರಿ…' : 'Write your explanation, debugging steps, or solution…'}
+            placeholder={
+              language === 'hi'
+                ? 'अपना उत्तर हिन्दी या अंग्रेज़ी में लिखें…'
+                : language === 'kn'
+                  ? 'ನಿಮ್ಮ ಉತ್ತರವನ್ನು ಕನ್ನಡ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಬರೆಯಿರಿ…'
+                  : 'Write your explanation, debugging steps, or solution…'
+            }
             className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] p-3 text-sm"
           />
           <div className="flex flex-wrap items-center gap-3">
@@ -226,9 +232,28 @@ export default function AssessmentPage() {
           <div className="bb-label-caps">Latest Evaluation Feedback</div>
           {(() => {
             const last = history[history.length - 1]
-            const isProv = last.evaluation.review_status !== 'evaluated'
+            const ev = last.evaluation
+            const isProv = ev.review_status !== 'evaluated'
+            const isLowScore = Number(ev.score) <= 2
+            const authSignal = ev.authenticity_signal || 'not_assessed'
+            const authLabel =
+              authSignal === 'likely_ai_generated'
+                ? 'Likely AI-Generated Style'
+                : authSignal === 'mixed_uncertain'
+                  ? 'Mixed / Uncertain Style'
+                  : authSignal === 'likely_human'
+                    ? 'Likely Human-Written'
+                    : authSignal === 'too_short'
+                      ? 'Too Short to Check Style'
+                      : 'Style Signal Not Assessed'
+            const authColor =
+              authSignal === 'likely_ai_generated'
+                ? 'border-[var(--bb-coral)] text-[var(--bb-coral-ink)]'
+                : authSignal === 'mixed_uncertain'
+                  ? 'border-[var(--bb-amber)] text-[var(--bb-amber)]'
+                  : 'border-[var(--bb-emerald)] text-[var(--bb-emerald-ink)]'
             return (
-              <div className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] p-4 space-y-2">
+              <div className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <SplitMark
                     state={isProv ? 'provisional' : 'confirmed'}
@@ -236,10 +261,56 @@ export default function AssessmentPage() {
                     label={isProv ? 'Provisional fallback' : 'Confirmed evaluation'}
                   />
                   <span className="font-data text-xs">
-                    Method: {last.evaluation.evaluation_method} · Score: {last.evaluation.score}/4
+                    Method: {ev.evaluation_method} · Lang: {(ev.feedback_language || language).toUpperCase()} · Score: {ev.score}/4
                   </span>
                 </div>
-                <p className="text-sm text-[var(--bb-ink)]">{last.evaluation.explanation}</p>
+
+                {/* Writing-style Authenticity Signal (non-punitive) */}
+                {authSignal !== 'not_assessed' && (
+                  <div className={`rounded-[6px] border px-3 py-2 text-xs space-y-1 bg-[var(--bb-bg)] ${authColor}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-data font-semibold">
+                      <span>Text Signal: {authLabel}</span>
+                      {typeof ev.ai_likelihood_score === 'number' && authSignal !== 'too_short' && (
+                        <span>AI-style likelihood: {Math.round(ev.ai_likelihood_score * 100)}%</span>
+                      )}
+                    </div>
+                    {(ev.authenticity_reasons || []).length > 0 && (
+                      <ul className="list-disc list-inside text-[11px] text-[var(--bb-ink-muted)] space-y-0.5">
+                        {ev.authenticity_reasons.map((r, i) => <li key={i}>{r}</li>)}
+                      </ul>
+                    )}
+                    <div className="text-[10px] text-[var(--bb-ink-subtle)]">
+                      {ev.authenticity_note || 'Writing-style signal only — never used alone to penalize or reject a learner.'}
+                    </div>
+                  </div>
+                )}
+
+                <p className="text-sm text-[var(--bb-ink)]">{ev.explanation}</p>
+
+                {/* Explicit Low-Score Reason */}
+                {isLowScore && (ev.low_score_reason || (ev.missing_understanding || []).length > 0) && (
+                  <div className="rounded-[6px] border border-[var(--bb-coral)] bg-[var(--bb-surface-attention)] p-3 space-y-1.5 text-xs">
+                    <div className="font-data font-semibold text-[var(--bb-coral-ink)] uppercase">
+                      Why this score was low ({ev.score}/4)
+                    </div>
+                    {ev.low_score_reason && <p className="text-[var(--bb-ink)]">{ev.low_score_reason}</p>}
+                    {(ev.missing_understanding || []).length > 0 && (
+                      <div className="pt-1">
+                        <span className="font-data text-[10px] uppercase text-[var(--bb-ink-muted)]">Missing concepts to improve:</span>
+                        <ul className="list-disc list-inside text-[var(--bb-ink)] mt-0.5 space-y-0.5">
+                          {ev.missing_understanding.map((m, i) => <li key={i}>{m}</li>)}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(ev.strengths || []).length > 0 && (
+                  <div className="text-xs text-[var(--bb-emerald-ink)]">
+                    <span className="font-data font-semibold uppercase">Strengths: </span>
+                    {ev.strengths.join(' · ')}
+                  </div>
+                )}
               </div>
             )
           })()}

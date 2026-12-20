@@ -94,7 +94,7 @@ export default function AssistantPage() {
           <h1 className="font-editorial text-4xl font-semibold mt-1">Career Assistant</h1>
         </div>
         <div className="inline-flex rounded-[4px] border border-[var(--bb-border-strong)] p-0.5 bg-[var(--bb-surface-elevated)]">
-          {[['en', 'English'], ['kn', 'ಕನ್ನಡ']].map(([c, lbl]) => (
+          {[['en', 'English'], ['kn', 'ಕನ್ನಡ'], ['hi', 'हिन्दी']].map(([c, lbl]) => (
             <button key={c} type="button" onClick={() => setLanguage(c)} className={`relative px-3 py-1 text-xs cursor-pointer ${language === c ? 'text-white font-medium' : 'text-[var(--bb-ink)]'}`}>
               {language === c && <PillIndicator layoutId="chat-lang-pill" />}
               <span className="relative z-10">{lbl}</span>

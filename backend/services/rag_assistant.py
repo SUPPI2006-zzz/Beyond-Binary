@@ -96,7 +96,7 @@ def _build_grounded_fallback(
     retrieved_chunks: list[dict[str, Any]],
 ) -> tuple[str, list[str], list[dict[str, str]]]:
     """Build a truthful, non-fabricated response strictly from live DB context and retrieved chunks."""
-    lang = "kn" if language == "kn" else "en"
+    lang = language if language in {"en", "kn", "hi"} else "en"
     lowered = (message or "").lower()
     parts: list[str] = []
     actions: list[str] = []
@@ -195,7 +195,7 @@ def generate_grounded_reply(
     top_k: int | None = None,
 ) -> dict[str, Any]:
     """Run the full read-only RAG pipeline: safety check -> retrieval -> live context -> generation -> citation check."""
-    lang = "kn" if language == "kn" else "en"
+    lang = language if language in {"en", "kn", "hi"} else "en"
     eff_top_k = top_k or int(os.environ.get("RAG_TOP_K", "5"))
 
     if is_prompt_injection_or_unauthorized(message):
