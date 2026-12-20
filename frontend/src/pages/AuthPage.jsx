@@ -92,26 +92,43 @@ export default function AuthPage() {
 
     try {
       if (tab === 'register') {
-        await apiRequest('/auth/validate-registration', {
-          method: 'POST',
-          body: {
-            email,
-            password,
-            password_confirm: confirm,
-            full_name: fullName,
-            account_type: accountType,
-            privacy_consent: consent,
-          },
-        })
+        if (!consent) {
+          throw new Error('Please check the privacy consent box before registering.')
+        }
+        try {
+          await apiRequest('/auth/validate-registration', {
+            method: 'POST',
+            body: {
+              email,
+              password,
+              password_confirm: confirm,
+              full_name: fullName,
+              account_type: accountType,
+              privacy_consent: consent,
+            },
+          })
+        } catch (valErr) {
+          // Only bypass if the optional validation route itself is unavailable (404) on a static host
+          if (valErr?.status !== 404) {
+            throw valErr
+          }
+        }
         if (isNeonAuthConfigured && neonAuthClient) {
           const res = await neonAuthClient.signUp.email({
             email: email.trim(),
             password,
             name: fullName.trim(),
           })
-          if (res?.error) throw new Error(res.error.message || 'Neon Auth registration failed.')
+          if (res?.error) {
+            throw new Error(res.error.message || `Neon Auth registration failed (${res.error.status || 'error'}).`)
+          }
           if (res?.data?.user) {
             applyNeonSession(res.data, accountType)
+          }
+          try {
+            window.localStorage.setItem('bb_preferred_language', language)
+          } catch {
+            // ignore storage errors
           }
           await refreshSession()
           setMessage('Account created with Neon Auth! Redirecting to your workspace...')
@@ -514,10 +531,11 @@ export default function AuthPage() {
           <div className="space-y-4">
             <div>
               <div className="bb-label-caps mb-2">Preferred Language</div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
                   { id: 'en', label: 'English', sub: 'Default technical prompts' },
                   { id: 'kn', label: 'ಕನ್ನಡ (Kannada)', sub: 'Bilingual prompts & feedback' },
+                  { id: 'hi', label: 'हिन्दी (Hindi)', sub: 'Hindi prompts & feedback' },
                 ].map((l) => (
                   <label key={l.id} data-selected={language === l.id} className="bb-choice-card p-3.5 block">
                     <input type="radio" name="lang" value={l.id} checked={language === l.id} onChange={() => setLanguage(l.id)} className="sr-only" />
