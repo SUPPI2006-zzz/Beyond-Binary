@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { X, Send, Sparkles } from 'lucide-react'
+import { X, Send, Sparkles, RotateCcw, Layers } from 'lucide-react'
 import { api } from '../services/api'
 import { useMotionMode } from '../context/MotionContext'
+
+const CONTEXT_HISTORY_LIMIT = 6
+const estimateTokens = (msgs) => Math.round(msgs.reduce((sum, m) => sum + (m.text?.length || 0), 0) / 4)
 
 /**
  * Globally visible Binary AI floating RAG mascot:
@@ -19,8 +22,19 @@ export function BinaryMascot() {
   const [loading, setLoading] = useState(false)
   const [messages, setMessages] = useState([])
   const [error, setError] = useState(null)
+  const [showContext, setShowContext] = useState(false)
 
   const [lastQuery, setLastQuery] = useState('')
+  const activeHistoryCount = Math.min(messages.length, CONTEXT_HISTORY_LIMIT)
+  const estTokens = estimateTokens(messages.slice(-CONTEXT_HISTORY_LIMIT))
+  const contextPct = Math.round((activeHistoryCount / CONTEXT_HISTORY_LIMIT) * 100)
+
+  const handleResetContext = () => {
+    setSessionId(null)
+    setMessages([])
+    setError(null)
+    setLastQuery('')
+  }
 
   const sendMessage = async (text) => {
     const trimmed = text.trim()
@@ -79,19 +93,60 @@ export function BinaryMascot() {
           aria-label="Binary AI Career Assistant"
           className="bb-reveal-card mb-3 w-[calc(100vw-2rem)] sm:w-88 rounded-[16px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface)] shadow-[var(--bb-shadow-depth)] overflow-hidden flex flex-col max-h-[430px]"
         >
-          <div className="flex items-center justify-between border-b border-[var(--bb-border)] bg-[var(--bb-bg)] px-4 py-3">
+          <div className="flex items-center justify-between border-b border-[var(--bb-border)] bg-[var(--bb-bg)] px-4 py-2.5">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[var(--bb-plasma-cyan)]" aria-hidden="true" />
               <span className="font-data text-xs font-semibold text-[var(--bb-ink)]">Binary AI · RAG</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close Binary AI chat"
-              className="rounded-[8px] p-1 text-[var(--bb-ink-muted)] hover:text-[var(--bb-ink)] cursor-pointer"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setShowContext((v) => !v)}
+                aria-label="Toggle context window details"
+                title="Context window"
+                className={`rounded-[6px] p-1 cursor-pointer ${showContext ? 'text-[var(--bb-cobalt-text)] bg-[var(--bb-surface-elevated)]' : 'text-[var(--bb-ink-muted)] hover:text-[var(--bb-ink)]'}`}
+              >
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={handleResetContext}
+                aria-label="Reset chat context"
+                title="New chat (clear context)"
+                className="rounded-[6px] p-1 text-[var(--bb-ink-muted)] hover:text-[var(--bb-ink)] cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close Binary AI chat"
+                className="rounded-[8px] p-1 text-[var(--bb-ink-muted)] hover:text-[var(--bb-ink)] cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {/* Live Context Window Bar */}
+          <div className="border-b border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] px-3 py-1.5 space-y-1">
+            <div className="flex items-center justify-between font-data text-[10px] text-[var(--bb-ink-muted)]">
+              <span>Context window: {activeHistoryCount}/{CONTEXT_HISTORY_LIMIT} msgs</span>
+              <span>~{estTokens} tok</span>
+            </div>
+            <div className="h-1 w-full rounded bg-[var(--bb-border)] overflow-hidden">
+              <div
+                className="h-full bg-[var(--bb-cobalt)] transition-all"
+                style={{ width: `${contextPct}%` }}
+              />
+            </div>
+            {showContext && (
+              <div className="pt-1 font-data text-[10px] text-[var(--bb-ink-muted)] space-y-0.5">
+                <div>Session: {sessionId ? sessionId.slice(0, 12) : 'new (not started)'}</div>
+                <div>RAG memory: last {CONTEXT_HISTORY_LIMIT} msgs + top 5 retrieved docs</div>
+                <div>Total turns in view: {messages.length}</div>
+              </div>
+            )}
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs">

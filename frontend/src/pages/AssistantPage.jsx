@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Send } from 'lucide-react'
+import { Send, RotateCcw } from 'lucide-react'
 import { api } from '../services/api'
 import { SplitMark } from '../components/SplitMark'
 import { ProgressButton, PillIndicator } from '../components/MotionPrimitives'
@@ -103,16 +103,46 @@ export default function AssistantPage() {
         </div>
       </div>
 
-      {/* Honest AI status banner */}
-      <div className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface)] p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <SplitMark
-          state={isLive ? 'verified' : 'provisional'}
-          showLabel
-          label={isLive ? 'Live LLM Active' : 'Grounded Retrieval Fallback (Live API key pending)'}
-        />
-        <span className="font-data text-[11px] text-[var(--bb-ink-muted)]">
-          Retrieval: {statusInfo?.retrieval_mode || 'checking…'}
-        </span>
+      {/* Honest AI status & Context Window banner */}
+      <div className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface)] p-3 space-y-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SplitMark
+            state={isLive ? 'verified' : 'provisional'}
+            showLabel
+            label={isLive ? 'Live LLM Active' : 'Grounded Retrieval Fallback (Live API key pending)'}
+          />
+          <span className="font-data text-[11px] text-[var(--bb-ink-muted)]">
+            Retrieval: {statusInfo?.retrieval_mode || 'checking…'}
+          </span>
+        </div>
+
+        {/* Context Window meter */}
+        {(() => {
+          const limit = 6
+          const used = Math.min(messages.length, limit)
+          const estTokens = Math.round(messages.slice(-limit).reduce((s, m) => s + (m.text?.length || 0), 0) / 4)
+          const pct = Math.round((used / limit) * 100)
+          return (
+            <div className="pt-2 border-t border-[var(--bb-border)] space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-data text-[11px] text-[var(--bb-ink-muted)]">
+                <span>
+                  Context Window: <strong className="text-[var(--bb-ink)]">{used}/{limit}</strong> recent msgs · ~{estTokens} est. tokens · {messages.length} total in chat
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { setSessionId(null); setMessages([]); setActiveCitation(null); setError(null) }}
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--bb-border-strong)] px-2 py-0.5 text-[10px] text-[var(--bb-ink)] cursor-pointer hover:border-[var(--bb-cobalt)]"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>New Chat</span>
+                </button>
+              </div>
+              <div className="h-1.5 w-full rounded bg-[var(--bb-border)] overflow-hidden">
+                <div className="h-full bg-[var(--bb-cobalt)] transition-all" style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          )
+        })()}
       </div>
 
       {/* Suggested questions */}
