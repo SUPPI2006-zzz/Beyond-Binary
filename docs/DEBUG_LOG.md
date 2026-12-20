@@ -11,3 +11,9 @@
 - **Bug Fixed**: `backend/config.py` did not load `backend/.env` automatically when running standalone scripts or Flask without an external dotenv wrapper. Added a minimal stdlib loader `_load_dotenv_if_present()` that never overrides existing process env vars or logs values.
 - **Neon Setup**: Created `database/neon_setup.sql`, `database/verify_neon_schema.sql`, `backend/scripts/setup_neon.py`, and `backend/scripts/verify_neon.py`.
 - **Live Results (`neondb`, PostgreSQL 18.7)**: 50/50 tables created, 69 FKs, 151 indexes, organizer kit + 6 orgs / 6 recruiters / 12 jobs + 122 RAG docs/chunks imported cleanly. Second RAG reindex confirmed 0 added / 122 skipped unchanged. Live `/api/skills` and `/api/chat/sessions` verified end-to-end against Neon.
+
+## 2026-12-20 — Phase 9.4 Dual AI Integration (Live Gemini + OpenAI Probe)
+- **Live Gemini API**: Active. Deprecated models `gemini-2.0-flash`, `gemini-2.5-flash`, `gemini-1.5-flash`, and `text-embedding-004` returned `404`. Updated defaults to live-verified **`gemini-3.5-flash-lite`** (`200 OK`, `1209ms`) and **`gemini-embedding-001`** (`200 OK`, `496ms`, `3072` dims).
+- **Live OpenAI API**: Key present, but live calls to `gpt-4o-mini` and `text-embedding-3-small` returned **`429 credit_balance_exhausted`** (insufficient quota — requires adding billing credits on OpenAI).
+- **Chatbot Upgrade**: Upgraded `backend/services/rag_assistant.py` system prompt to return natural, structured conversational responses without internal IDs (`S01`, `J07`, `L050`) in prose. Verified live English and Kannada responses (`generation_mode: live_llm_gemini`).
+- **Remaining**: Add OpenAI billing credits (if desired) to run the OpenAI 22-answer descriptive evaluation benchmark, and add a `--force` re-embed option to `rag_ingestion.py` so existing unchanged chunks receive `gemini-embedding-001` vectors.

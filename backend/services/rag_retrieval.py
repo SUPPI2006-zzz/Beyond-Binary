@@ -39,7 +39,7 @@ class EmbeddingProvider:
             return {
                 "configured": True,
                 "provider": "gemini",
-                "embedding_model": os.environ.get("GEMINI_EMBEDDING_MODEL", "text-embedding-004"),
+                "embedding_model": os.environ.get("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
             }
         if pref in {"auto", "openai"} and openai_key:
             return {
