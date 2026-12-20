@@ -15,6 +15,7 @@
     "@fontsource/jetbrains-mono": "^5.1.0",
     "@fontsource/public-sans": "^5.1.0",
     "@gsap/react": "^2.1.2",
+    "@neondatabase/auth": "^0.6.0-beta",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@supabase/supabase-js": "^2.120.1",

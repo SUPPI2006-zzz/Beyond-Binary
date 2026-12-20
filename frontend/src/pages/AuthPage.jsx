@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, CheckCircle2, ArrowRight, ArrowLeft, GraduationCap, Briefcase } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { isNeonAuthConfigured, neonAuthClient } from '../lib/neonAuth'
 import { apiRequest } from '../services/api'
 import { SplitMark } from '../components/SplitMark'
 import { ProgressButton, PillIndicator } from '../components/MotionPrimitives'
@@ -99,8 +100,19 @@ export default function AuthPage() {
             privacy_consent: consent,
           },
         })
+        if (isNeonAuthConfigured && neonAuthClient) {
+          const res = await neonAuthClient.signUp.email({
+            email: email.trim(),
+            password,
+            name: fullName.trim(),
+          })
+          if (res?.error) throw new Error(res.error.message || 'Neon Auth registration failed.')
+          setMessage('Account created with Neon Auth! You are now signed in.')
+          setStatus('idle')
+          return
+        }
         if (!isSupabaseConfigured || !supabase) {
-          setMessage('Server-side validation passed. Live account creation is pending Supabase URL & publishable key configuration.')
+          setMessage('Server-side validation passed. Live account creation is pending Auth configuration.')
           setStatus('idle')
           return
         }
@@ -122,8 +134,18 @@ export default function AuthPage() {
         if (supaErr) throw supaErr
         setMessage('Registration submitted. Please confirm your email address using the link sent to your inbox.')
       } else if (tab === 'login') {
+        if (isNeonAuthConfigured && neonAuthClient) {
+          const res = await neonAuthClient.signIn.email({
+            email: email.trim(),
+            password,
+          })
+          if (res?.error) throw new Error(res.error.message || 'Invalid email or password.')
+          setMessage('Signed in successfully with Neon Auth.')
+          setStatus('idle')
+          return
+        }
         if (!isSupabaseConfigured || !supabase) {
-          setError('Live Supabase Auth is not configured in this environment. Use synthetic demo views until VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY are set.')
+          setError('Live Auth is not configured in this environment.')
           setStatus('error')
           return
         }
@@ -206,9 +228,15 @@ export default function AuthPage() {
               </h1>
             </div>
             <SplitMark
-              state={isSupabaseConfigured ? 'verified' : 'provisional'}
+              state={isNeonAuthConfigured || isSupabaseConfigured ? 'verified' : 'provisional'}
               showLabel
-              label={isSupabaseConfigured ? 'Supabase Configured' : 'Env Keys Pending (Demo Active)'}
+              label={
+                isNeonAuthConfigured
+                  ? 'Neon Auth Connected'
+                  : isSupabaseConfigured
+                    ? 'Supabase Configured'
+                    : 'Env Keys Pending (Demo Active)'
+              }
             />
           </div>
 
