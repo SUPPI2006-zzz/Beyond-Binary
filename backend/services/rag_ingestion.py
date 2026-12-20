@@ -60,6 +60,59 @@ _POLICY_DOCS: tuple[dict[str, str], ...] = (
             "Assessment answer keys, private signing keys, raw resumes, and private answers are never indexed."
         ),
     },
+    {
+        "source_uri": "policy://authentication-neon",
+        "source_ref": "POLICY-AUTH-NEON",
+        "title": "Authentication with Neon Managed Better Auth",
+        "body": (
+            "Beyond Binary uses Neon Managed Better Auth for email and password sign-up and sign-in, "
+            "backed by Neon PostgreSQL 18.7. Passwords require at least 12 characters with matching confirmation. "
+            "Registration supports 11 career options including Student, Complete Beginner, Backend Developer, "
+            "Frontend Developer, Data Analyst, ML Engineer, Full Stack Developer, Cloud/DevOps Engineer, "
+            "Cybersecurity Analyst, UI/UX Designer, and Not Sure Yet (Guide Me). "
+            "After signing in, the user is redirected to the dashboard and the navbar displays their name and a Sign Out button."
+        ),
+    },
+    {
+        "source_uri": "policy://skill-universe-languages",
+        "source_ref": "POLICY-SKILL-UNIVERSE",
+        "title": "Interactive 3D Skill Universe & Programming Languages",
+        "body": (
+            "The Explore Skill Universe 3D solar system displays all 32 core taxonomy skills from /api/skills "
+            "plus 16 extended programming languages under the Languages filter: TypeScript, Java, C, C++, C#, "
+            "Go (Golang), Rust, Kotlin, Swift, PHP, Ruby, Dart, R, Scala, Bash/Shell, and Solidity. "
+            "Extended languages start unassessed (Level 0) until verified by practical assessment evidence. "
+            "Users can pick any planet or language directly from the Select Planet / Language dropdown, "
+            "filter by category or search, toggle Orbits and Labels, or switch to accessible List View."
+        ),
+    },
+    {
+        "source_uri": "policy://onboarding-personalization",
+        "source_ref": "POLICY-ONBOARDING",
+        "title": "Progressive Learner Onboarding & Beginner Guidance",
+        "body": (
+            "Onboarding (/onboarding) lets learners choose a profile: Complete Beginner, School Student, "
+            "College Student, Self-Taught Learner, Fresher, Job Seeker, Working Professional, or Career Switcher. "
+            "Learners select from 14 goals, experience level, weekly learning hours, and English or Kannada language. "
+            "Preferences persist in Neon PostgreSQL (onboarding_preferences). When a learner selects Beginner "
+            "or Complete Beginner, Binary AI prioritizes their beginner onboarding profile instead of any legacy "
+            "demo role such as Business Analyst (trainee), and guides them with foundational skills first."
+        ),
+    },
+    {
+        "source_uri": "policy://platform-updates",
+        "source_ref": "POLICY-PLATFORM-UPDATES",
+        "title": "Beyond Binary Latest Platform Features & Architecture",
+        "body": (
+            "Latest Beyond Binary updates include: Arctic Intelligence light and dark themes with a persistent "
+            "flowing ribbon background across all routes; live Gemini (gemini-3.5-flash-lite) generation and "
+            "gemini-embedding-001 (3072-dim) hybrid semantic+lexical RAG over Neon PostgreSQL 18.7; "
+            "practical adaptive assessments (/assessment) with Quick (5), Standard (10), and Deep (15) challenge lengths "
+            "in English and Kannada; Digital Skill Passports (/passport) showing Ed25519-signed credentials and QR verification "
+            "(empty until real assessment evidence qualifies and is issued); and a blind-review Recruiter Portal (/recruiter) "
+            "using anonymized CAND-Lxxx IDs to hide personal background and prevent bias."
+        ),
+    },
 )
 
 
