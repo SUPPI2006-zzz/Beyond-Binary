@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, CheckCircle2, ArrowRight, ArrowLeft, GraduationCap, Briefcase } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
@@ -40,6 +40,38 @@ export default function AuthPage() {
   const [status, setStatus] = useState('idle')
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
+  const [resendCooldown, setResendCooldown] = useState(0)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined
+    const t = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000)
+    return () => clearTimeout(t)
+  }, [resendCooldown])
+
+  const pwScore =
+    (password.length >= 12 ? 1 : 0) +
+    (/[A-Z]/.test(password) && /[a-z]/.test(password) ? 1 : 0) +
+    (/\d/.test(password) ? 1 : 0) +
+    (/[^A-Za-z0-9]/.test(password) ? 1 : 0)
+  const pwLabel = pwScore <= 1 ? 'Weak' : pwScore === 2 ? 'Fair' : pwScore === 3 ? 'Strong' : 'Very Strong'
+  const pwColor = pwScore <= 1 ? 'var(--bb-coral)' : pwScore === 2 ? 'var(--bb-amber)' : 'var(--bb-emerald)'
+
+  const handleResend = async () => {
+    if (resendCooldown > 0 || !email.trim()) return
+    setError(null)
+    if (!isSupabaseConfigured || !supabase) {
+      setMessage('Resend verification email requires live Supabase Auth & SMTP configuration.')
+      return
+    }
+    try {
+      const { error: rErr } = await supabase.auth.resend({ type: 'signup', email: email.trim() })
+      if (rErr) throw rErr
+      setResendCooldown(60)
+      setMessage('Verification email resent. Please check your inbox.')
+    } catch (err) {
+      setError(err.message)
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -284,6 +316,16 @@ export default function AuthPage() {
                     {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
+                {password.length > 0 && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="h-1.5 w-full rounded bg-[var(--bb-border)] overflow-hidden">
+                      <div className="h-full transition-all" style={{ width: `${pwScore * 25}%`, backgroundColor: pwColor }} />
+                    </div>
+                    <div className="font-data text-[10px]" style={{ color: pwScore >= 3 ? 'var(--bb-emerald-ink)' : 'var(--bb-ink-muted)' }}>
+                      Strength: {pwLabel}
+                    </div>
+                  </div>
+                )}
               </label>
               <label className="block text-xs space-y-1">
                 <span className="bb-label-caps">Confirm Password</span>
@@ -464,6 +506,16 @@ export default function AuthPage() {
                     {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
+                {password.length > 0 && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="h-1.5 w-full rounded bg-[var(--bb-border)] overflow-hidden">
+                      <div className="h-full transition-all" style={{ width: `${pwScore * 25}%`, backgroundColor: pwColor }} />
+                    </div>
+                    <div className="font-data text-[10px]" style={{ color: pwScore >= 3 ? 'var(--bb-emerald-ink)' : 'var(--bb-ink-muted)' }}>
+                      Strength: {pwLabel}
+                    </div>
+                  </div>
+                )}
               </label>
             )}
 
@@ -474,8 +526,18 @@ export default function AuthPage() {
         )}
 
         {message && (
-          <div role="status" className="bb-success-icon text-xs text-[var(--bb-emerald-ink)] font-medium rounded-[4px] border border-[var(--bb-emerald)] bg-[var(--bb-surface-elevated)] p-3">
-            {message}
+          <div role="status" className="bb-success-icon text-xs text-[var(--bb-emerald-ink)] font-medium rounded-[4px] border border-[var(--bb-emerald)] bg-[var(--bb-surface-elevated)] p-3 space-y-2">
+            <div>{message}</div>
+            {tab === 'register' && email.trim() && (
+              <button
+                type="button"
+                disabled={resendCooldown > 0}
+                onClick={handleResend}
+                className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-bg)] px-2.5 py-1 font-data text-[10px] text-[var(--bb-ink)] cursor-pointer disabled:opacity-50"
+              >
+                {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend verification email'}
+              </button>
+            )}
           </div>
         )}
         {error && (
