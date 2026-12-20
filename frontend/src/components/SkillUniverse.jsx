@@ -29,59 +29,189 @@ class WebGLErrorBoundary extends Component {
 }
 
 const DEFAULT_ORBITS = [
-  { rx: 3.1, rz: 2.7, tiltX: 0.14, tiltZ: -0.08, orbitSpeed: 0.24, spinSpeed: 0.55 },
-  { rx: 4.1, rz: 3.6, tiltX: -0.18, tiltZ: 0.12, orbitSpeed: 0.19, spinSpeed: 0.45 },
-  { rx: 5.0, rz: 4.3, tiltX: 0.22, tiltZ: 0.14, orbitSpeed: 0.15, spinSpeed: 0.4 },
-  { rx: 5.9, rz: 5.1, tiltX: -0.12, tiltZ: -0.16, orbitSpeed: 0.12, spinSpeed: 0.5 },
-  { rx: 6.7, rz: 5.8, tiltX: 0.16, tiltZ: 0.08, orbitSpeed: 0.1, spinSpeed: 0.35 },
-  { rx: 7.5, rz: 6.4, tiltX: -0.22, tiltZ: 0.1, orbitSpeed: 0.085, spinSpeed: 0.48 },
+  { rx: 3.2, rz: 2.8, tiltX: 0.12, tiltZ: -0.06, orbitSpeed: 0.25, spinSpeed: 0.55 },
+  { rx: 4.1, rz: 3.6, tiltX: -0.14, tiltZ: 0.1, orbitSpeed: 0.20, spinSpeed: 0.48 },
+  { rx: 5.0, rz: 4.4, tiltX: 0.18, tiltZ: 0.12, orbitSpeed: 0.16, spinSpeed: 0.44 },
+  { rx: 5.9, rz: 5.2, tiltX: -0.1, tiltZ: -0.12, orbitSpeed: 0.13, spinSpeed: 0.5 },
+  { rx: 6.8, rz: 6.0, tiltX: 0.15, tiltZ: 0.08, orbitSpeed: 0.105, spinSpeed: 0.38 },
+  { rx: 7.7, rz: 6.8, tiltX: -0.18, tiltZ: 0.09, orbitSpeed: 0.088, spinSpeed: 0.42 },
+  { rx: 8.6, rz: 7.6, tiltX: 0.11, tiltZ: -0.1, orbitSpeed: 0.072, spinSpeed: 0.36 },
+  { rx: 9.5, rz: 8.4, tiltX: -0.12, tiltZ: 0.07, orbitSpeed: 0.06, spinSpeed: 0.4 },
 ]
 
-const FALLBACK_NODES = [
-  { id: 'S01', name: 'Python', category: 'Programming', level: 3, state: 'confirmed', deps: [] },
-  { id: 'S02', name: 'JavaScript', category: 'Programming', level: 2, state: 'provisional', deps: [] },
-  { id: 'S03', name: 'HTML & CSS', category: 'Web', level: 2, state: 'confirmed', deps: [] },
-  { id: 'S04', name: 'Git & VCS', category: 'Tools', level: 2, state: 'confirmed', deps: [] },
-  { id: 'S05', name: 'SQL', category: 'Databases', level: 1, state: 'provisional', deps: [] },
-  { id: 'S06', name: 'Data Structures', category: 'DSA', level: 0, state: 'missing', deps: ['S01'] },
+const PLANET_WORLDS = [
+  {
+    id: 'P01',
+    name: 'Programming Languages',
+    category: 'Languages',
+    level: 2,
+    state: 'provisional',
+    deps: [],
+    topics: [
+      { id: 'S01', name: 'Python' },
+      { id: 'S02', name: 'JavaScript' },
+      { id: 'LANG-TS', name: 'TypeScript' },
+      { id: 'LANG-JAVA', name: 'Java' },
+      { id: 'LANG-C', name: 'C' },
+      { id: 'LANG-CPP', name: 'C++' },
+      { id: 'LANG-CS', name: 'C#' },
+      { id: 'LANG-GO', name: 'Go (Golang)' },
+      { id: 'LANG-RUST', name: 'Rust' },
+      { id: 'LANG-KT', name: 'Kotlin' },
+    ],
+  },
+  {
+    id: 'P02',
+    name: 'Web Development',
+    category: 'Web',
+    level: 2,
+    state: 'confirmed',
+    deps: ['P01'],
+    topics: [
+      { id: 'S03', name: 'HTML & CSS' },
+      { id: 'WEB-REACT', name: 'React' },
+      { id: 'WEB-RESP', name: 'Responsive Design' },
+      { id: 'S08', name: 'REST APIs & JSON' },
+      { id: 'WEB-NODE', name: 'Node.js' },
+      { id: 'WEB-STATE', name: 'State Management' },
+      { id: 'WEB-AUTH', name: 'Authentication' },
+      { id: 'WEB-A11Y', name: 'Web Accessibility' },
+      { id: 'WEB-PERF', name: 'Web Performance' },
+      { id: 'WEB-DEPLOY', name: 'Frontend Deployment' },
+    ],
+  },
+  {
+    id: 'P03',
+    name: 'Data & Databases',
+    category: 'Data',
+    level: 1,
+    state: 'provisional',
+    deps: ['P01'],
+    topics: [
+      { id: 'S05', name: 'SQL' },
+      { id: 'DB-PG', name: 'PostgreSQL' },
+      { id: 'DB-MODEL', name: 'Data Modeling' },
+      { id: 'DB-INDEX', name: 'Query Indexing' },
+      { id: 'S14', name: 'Pandas' },
+      { id: 'S12', name: 'Data Cleaning' },
+      { id: 'S10', name: 'Excel & Spreadsheets' },
+      { id: 'S11', name: 'Statistics' },
+      { id: 'S13', name: 'Data Visualization' },
+      { id: 'DB-ETL', name: 'ETL Pipelines' },
+    ],
+  },
+  {
+    id: 'P04',
+    name: 'AI & Machine Learning',
+    category: 'AI / ML',
+    level: 0,
+    state: 'missing',
+    deps: ['P01', 'P03'],
+    topics: [
+      { id: 'S15', name: 'Machine Learning Basics' },
+      { id: 'AI-SUP', name: 'Supervised Learning' },
+      { id: 'AI-FEAT', name: 'Feature Engineering' },
+      { id: 'AI-EVAL', name: 'Model Evaluation' },
+      { id: 'AI-NN', name: 'Neural Networks' },
+      { id: 'AI-NLP', name: 'NLP Fundamentals' },
+      { id: 'AI-RAG', name: 'Embeddings & RAG' },
+      { id: 'AI-PROMPT', name: 'Prompt Engineering' },
+      { id: 'AI-FAIR', name: 'AI Fairness & Ethics' },
+      { id: 'AI-SKLEARN', name: 'Scikit-learn Workflows' },
+    ],
+  },
+  {
+    id: 'P05',
+    name: 'Algorithms & Core CS',
+    category: 'Core CS',
+    level: 1,
+    state: 'provisional',
+    deps: ['P01'],
+    topics: [
+      { id: 'S06', name: 'Data Structures' },
+      { id: 'CS-ARR', name: 'Arrays & Strings' },
+      { id: 'CS-HASH', name: 'Hash Maps' },
+      { id: 'CS-LIST', name: 'Linked Lists' },
+      { id: 'CS-STACK', name: 'Stacks & Queues' },
+      { id: 'CS-TREE', name: 'Trees & Graphs' },
+      { id: 'CS-SORT', name: 'Sorting & Searching' },
+      { id: 'CS-DP', name: 'Dynamic Programming' },
+      { id: 'S07', name: 'Debugging' },
+      { id: 'CS-SYS', name: 'System Design Basics' },
+    ],
+  },
+  {
+    id: 'P06',
+    name: 'Cloud & DevOps',
+    category: 'Cloud',
+    level: 1,
+    state: 'confirmed',
+    deps: ['P02'],
+    topics: [
+      { id: 'S04', name: 'Git & Version Control' },
+      { id: 'OPS-LINUX', name: 'Linux Fundamentals' },
+      { id: 'OPS-BASH', name: 'Bash / Shell Scripting' },
+      { id: 'OPS-DOCKER', name: 'Docker & Containers' },
+      { id: 'OPS-CICD', name: 'CI/CD Pipelines' },
+      { id: 'OPS-CLOUD', name: 'Cloud Compute' },
+      { id: 'OPS-NET', name: 'Networking Basics' },
+      { id: 'OPS-LOG', name: 'Monitoring & Logs' },
+      { id: 'OPS-IAC', name: 'Infrastructure as Code' },
+      { id: 'OPS-LB', name: 'Load Balancing' },
+    ],
+  },
+  {
+    id: 'P07',
+    name: 'Cybersecurity',
+    category: 'Security',
+    level: 0,
+    state: 'missing',
+    deps: ['P02', 'P06'],
+    topics: [
+      { id: 'SEC-THREAT', name: 'Threat Modeling' },
+      { id: 'SEC-OWASP', name: 'OWASP Top 10' },
+      { id: 'SEC-CRYPT', name: 'Encryption & Hashing' },
+      { id: 'SEC-ED25519', name: 'Ed25519 Signatures' },
+      { id: 'SEC-NET', name: 'Network Security' },
+      { id: 'SEC-IAM', name: 'IAM & RBAC' },
+      { id: 'SEC-VAL', name: 'Input Validation' },
+      { id: 'SEC-SCAN', name: 'Vulnerability Scanning' },
+      { id: 'SEC-IR', name: 'Incident Response' },
+      { id: 'SEC-PRIV', name: 'Privacy by Design' },
+    ],
+  },
+  {
+    id: 'P08',
+    name: 'Product & Career Skills',
+    category: 'Career',
+    level: 2,
+    state: 'confirmed',
+    deps: [],
+    topics: [
+      { id: 'CAR-REQ', name: 'Requirement Gathering' },
+      { id: 'CAR-MAP', name: 'Process Mapping' },
+      { id: 'S16', name: 'Written Communication' },
+      { id: 'S17', name: 'Explaining Ideas Clearly' },
+      { id: 'CAR-UX', name: 'UI/UX Wireframing' },
+      { id: 'CAR-USAB', name: 'Usability Testing' },
+      { id: 'S09', name: 'Software Testing' },
+      { id: 'S18', name: 'Agile Teamwork' },
+      { id: 'S19', name: 'Time Management' },
+      { id: 'CAR-PORT', name: 'Portfolio Storytelling' },
+    ],
+  },
 ]
-
-const EXTENDED_LANGUAGES = [
-  { id: 'LANG-TS', name: 'TypeScript', category: 'Languages', level: 0, state: 'missing', deps: ['S02'] },
-  { id: 'LANG-JAVA', name: 'Java', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-C', name: 'C', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-CPP', name: 'C++', category: 'Languages', level: 0, state: 'missing', deps: ['LANG-C'] },
-  { id: 'LANG-CS', name: 'C#', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-GO', name: 'Go (Golang)', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-RUST', name: 'Rust', category: 'Languages', level: 0, state: 'missing', deps: ['LANG-C'] },
-  { id: 'LANG-KT', name: 'Kotlin', category: 'Languages', level: 0, state: 'missing', deps: ['LANG-JAVA'] },
-  { id: 'LANG-SWIFT', name: 'Swift', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-PHP', name: 'PHP', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-RUBY', name: 'Ruby', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-DART', name: 'Dart', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-R', name: 'R', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-SCALA', name: 'Scala', category: 'Languages', level: 0, state: 'missing', deps: ['LANG-JAVA'] },
-  { id: 'LANG-BASH', name: 'Bash / Shell', category: 'Languages', level: 0, state: 'missing', deps: [] },
-  { id: 'LANG-SOL', name: 'Solidity', category: 'Languages', level: 0, state: 'missing', deps: ['S02'] },
-]
-
-function mergeWithLanguages(baseNodes) {
-  const existingNames = new Set(baseNodes.map((n) => (n.name || '').trim().toLowerCase()))
-  const extras = EXTENDED_LANGUAGES.filter((l) => !existingNames.has(l.name.toLowerCase()))
-  return [...baseNodes, ...extras]
-}
 
 function enrichNodes(raw) {
   return raw.map((s, idx) => {
     const orbit = DEFAULT_ORBITS[idx % DEFAULT_ORBITS.length]
-    const ringBonus = Math.floor(idx / DEFAULT_ORBITS.length) * 0.9
     return {
       ...s,
-      rx: orbit.rx + ringBonus,
-      rz: orbit.rz + ringBonus * 0.85,
+      rx: orbit.rx,
+      rz: orbit.rz,
       tiltX: orbit.tiltX,
       tiltZ: orbit.tiltZ,
-      orbitSpeed: Math.max(0.05, orbit.orbitSpeed - ringBonus * 0.015),
+      orbitSpeed: orbit.orbitSpeed,
       spinSpeed: orbit.spinSpeed,
       initialAngle: (idx / Math.max(raw.length, 1)) * Math.PI * 2,
     }
@@ -94,9 +224,10 @@ export function SkillUniverse() {
   const { isAuthenticated, profile } = useAuth()
   const isDark = theme === 'dark'
 
-  const [rawNodes, setRawNodes] = useState(() => mergeWithLanguages(FALLBACK_NODES))
-  const [sourceLabel, setSourceLabel] = useState('Taxonomy demonstration preview')
-  const [selected, setSelected] = useState(null)
+  const [rawNodes, setRawNodes] = useState(PLANET_WORLDS)
+  const [sourceLabel, setSourceLabel] = useState('8 Skill Planets · 10 topics each (80 total)')
+  const [selected, setSelected] = useState(PLANET_WORLDS[0])
+  const [selectedTopicId, setSelectedTopicId] = useState(PLANET_WORLDS[0].topics[0].id)
   const [viewMode, setViewMode] = useState(mode === 'lite' ? 'list' : '3d')
   const [paused, setPaused] = useState(false)
   const [speed, setSpeed] = useState(1)
@@ -117,10 +248,6 @@ export function SkillUniverse() {
     let active = true
     const loadData = async () => {
       try {
-        const res = await apiRequest('/skills')
-        if (!active || !res?.data?.length) return
-        const sample = res.data
-
         let learnerSkillMap = null
         if (isAuthenticated && profile?.learner_id) {
           try {
@@ -136,46 +263,31 @@ export function SkillUniverse() {
           }
         }
 
-        const mapped = sample.map((s, idx) => {
-          const sid = s.skill_id || s.id
-          if (learnerSkillMap !== null) {
-            const rec = learnerSkillMap[sid]
-            const confirmedLevel = Number(rec?.confirmed_level ?? rec?.demonstrated_level ?? rec?.proficiency_level ?? 0)
-            const provisionalLevel = Number(rec?.provisional_level ?? 0)
-            const state = confirmedLevel > 0 ? 'confirmed' : provisionalLevel > 0 ? 'provisional' : 'missing'
-            return {
-              id: sid,
-              name: s.name || s.skill_name || sid,
-              category: s.category || 'Core',
-              level: confirmedLevel || provisionalLevel || 0,
-              evidenceCount: Number(rec?.evidence_count ?? 0),
-              state,
-              deps: s.prerequisites || [],
-            }
-          }
-
+        const updated = PLANET_WORLDS.map((planet) => {
+          if (learnerSkillMap === null) return planet
+          const levels = planet.topics.map((t) => {
+            const rec = learnerSkillMap[t.id]
+            return Number(rec?.confirmed_level ?? rec?.demonstrated_level ?? rec?.proficiency_level ?? 0)
+          })
+          const confirmedCount = levels.filter((lvl) => lvl > 0).length
+          const maxLvl = Math.max(0, ...levels)
           return {
-            id: sid,
-            name: s.name || s.skill_name || sid,
-            category: s.category || 'Core',
-            level: idx % 4 === 0 ? 3 : idx % 3 === 0 ? 2 : idx % 2 === 0 ? 1 : 0,
-            evidenceCount: 0,
-            state: idx % 4 === 0 ? 'confirmed' : idx % 3 === 0 ? 'provisional' : 'missing',
-            deps: s.prerequisites || (idx > 2 ? [sample[0].skill_id || sample[0].id] : []),
+            ...planet,
+            level: maxLvl,
+            state: confirmedCount >= 2 ? 'confirmed' : confirmedCount >= 1 ? 'provisional' : 'missing',
           }
         })
 
         if (!active) return
-        const combined = mergeWithLanguages(mapped)
-        setRawNodes(combined)
-        setSelected(combined[0])
+        setRawNodes(updated)
+        setSelected((prev) => prev || updated[0])
         setSourceLabel(
           learnerSkillMap !== null
-            ? 'Your authenticated persisted skill profile + languages'
-            : 'Full taxonomy + programming languages (unassessed demo state)'
+            ? 'Your authenticated profile · 8 Planets · 10 topics each'
+            : '8 Skill Planets · 10 topics each (80 total)'
         )
       } catch {
-        // Retain honest labeled fallback preview
+        // Keep honest 8-planet demonstration view
       }
     }
     loadData()
@@ -192,7 +304,8 @@ export function SkillUniverse() {
     const q = searchQuery.trim().toLowerCase()
     const base = rawNodes.filter((n) => {
       const catOk = categoryFilter === 'All' || (n.category || 'Core') === categoryFilter
-      const qOk = !q || n.name.toLowerCase().includes(q) || n.id.toLowerCase().includes(q)
+      const topicMatch = (n.topics || []).some((t) => t.name.toLowerCase().includes(q) || t.id.toLowerCase().includes(q))
+      const qOk = !q || n.name.toLowerCase().includes(q) || n.id.toLowerCase().includes(q) || topicMatch
       return catOk && qOk
     })
     return enrichNodes(base)
@@ -216,7 +329,10 @@ export function SkillUniverse() {
           <button
             key={n.id}
             type="button"
-            onClick={() => setSelected(n)}
+            onClick={() => {
+              setSelected(n)
+              setSelectedTopicId(n.topics?.[0]?.id || n.id)
+            }}
             className={`text-left rounded-[12px] border p-3.5 transition-colors cursor-pointer ${
               activeNode !== 'CORE' && activeNode?.id === n.id
                 ? 'border-[var(--bb-cobalt)] bg-[var(--bb-surface-elevated)]'
@@ -402,7 +518,10 @@ export function SkillUniverse() {
                 <SolarSystemCanvas
                   nodes={filteredNodes}
                   selectedId={activeNode === 'CORE' ? 'CORE' : activeNode?.id || null}
-                  onSelectNode={(n) => setSelected(n)}
+                  onSelectNode={(n) => {
+                    setSelected(n)
+                    setSelectedTopicId(n.topics?.[0]?.id || n.id)
+                  }}
                   onSelectCore={() => setSelected('CORE')}
                   paused={paused}
                   speed={speed}
@@ -431,7 +550,7 @@ export function SkillUniverse() {
         <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[var(--bb-border)] bg-[var(--bb-surface)] p-5 flex flex-col justify-between gap-4">
           <div className="space-y-4">
             <label className="block space-y-1 text-xs">
-              <span className="bb-label-caps">Select Planet / Language ({filteredNodes.length})</span>
+              <span className="bb-label-caps">Select Planet ({filteredNodes.length} of 8)</span>
               <select
                 value={activeNode === 'CORE' ? 'CORE' : activeNode?.id || ''}
                 onChange={(e) => {
@@ -440,7 +559,10 @@ export function SkillUniverse() {
                     setSelected('CORE')
                   } else {
                     const match = filteredNodes.find((n) => n.id === val)
-                    if (match) setSelected(match)
+                    if (match) {
+                      setSelected(match)
+                      setSelectedTopicId(match.topics?.[0]?.id || match.id)
+                    }
                   }
                 }}
                 className="w-full rounded-[8px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-3 py-2 font-data text-xs text-[var(--bb-ink)] focus:border-[var(--bb-cobalt)] focus:outline-none"
@@ -448,7 +570,7 @@ export function SkillUniverse() {
                 <option value="CORE">Central Energy Core (Overview)</option>
                 {filteredNodes.map((n) => (
                   <option key={n.id} value={n.id}>
-                    {n.name} — {n.category} ({n.id})
+                    {n.name} ({(n.topics || []).length} topics)
                   </option>
                 ))}
               </select>
@@ -481,36 +603,55 @@ export function SkillUniverse() {
           ) : activeNode ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-data text-xs font-semibold text-[var(--bb-cobalt-text)]">{activeNode.id}</span>
+                <span className="font-data text-xs font-semibold text-[var(--bb-cobalt-text)]">
+                  {activeNode.id} · {(activeNode.topics || []).length} Topics
+                </span>
                 <SplitMark state={activeNode.state === 'missing' ? 'missing' : activeNode.state} showLabel size={16} />
               </div>
               <h3 className="font-editorial text-2xl font-bold text-[var(--bb-ink)]">
                 {activeNode.name}
               </h3>
-              <div className="font-data text-[11px] text-[var(--bb-ink-subtle)]">
-                Category: {activeNode.category || 'Core'} · Specimen Level: {activeNode.level} / 4
+
+              {/* 10 Topics inside this planet */}
+              <div className="space-y-1.5">
+                <div className="font-data text-[10px] uppercase tracking-wider text-[var(--bb-ink-subtle)]">
+                  10 Topics on this Planet
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1">
+                  {(activeNode.topics || []).map((topic) => {
+                    const isPicked = selectedTopicId === topic.id
+                    return (
+                      <button
+                        key={topic.id}
+                        type="button"
+                        onClick={() => setSelectedTopicId(topic.id)}
+                        className={`text-left rounded-[6px] border px-2.5 py-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                          isPicked
+                            ? 'border-[var(--bb-cobalt)] bg-[var(--bb-cobalt)] text-white'
+                            : 'border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] text-[var(--bb-ink)] hover:border-[var(--bb-cobalt)]'
+                        }`}
+                      >
+                        {topic.name}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-              <p className="text-xs text-[var(--bb-ink-muted)] leading-relaxed">
-                {activeNode.state === 'confirmed'
-                  ? 'Confirmed specimen skill orbiting the central Energy Core with Acid Lime illumination.'
-                  : activeNode.state === 'provisional'
-                    ? 'Provisional signal awaiting additional practical assessment evidence.'
-                    : 'Unassessed skill. Complete an adaptive challenge to confirm proficiency.'}
-              </p>
+
               <div className="pt-2 border-t border-[var(--bb-border)] font-data text-xs">
                 <span className="text-[var(--bb-ink-subtle)]">Prerequisites:</span>{' '}
-                {(activeNode.deps || []).length > 0 ? activeNode.deps.join(', ') : 'None (root skill)'}
+                {(activeNode.deps || []).length > 0 ? activeNode.deps.join(', ') : 'None (root planet)'}
               </div>
-              <div className="flex flex-wrap gap-2 pt-2">
+              <div className="flex flex-wrap gap-2 pt-1">
                 <Link
-                  to={`/assessment?skill_id=${encodeURIComponent(activeNode.id)}`}
+                  to={`/assessment?skill_id=${encodeURIComponent(selectedTopicId || activeNode.id)}`}
                   className="bb-btn-cobalt inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold no-underline"
                 >
-                  <span>Start Assessment</span>
+                  <span>Assess Topic</span>
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
                 <Link
-                  to={`/roadmap?skill_id=${encodeURIComponent(activeNode.id)}`}
+                  to={`/roadmap?skill_id=${encodeURIComponent(selectedTopicId || activeNode.id)}`}
                   className="bb-btn-titanium inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold no-underline"
                 >
                   <span>View Roadmap</span>
