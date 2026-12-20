@@ -1,0 +1,185 @@
+"""Intelligent learner onboarding catalog, curated roles, beginner paths & AI career discovery."""
+from __future__ import annotations
+
+from typing import Any
+
+from flask import Blueprint, current_app, request
+from sqlalchemy import select
+
+from backend.models import schema as db
+
+onboarding_api = Blueprint("onboarding", __name__, url_prefix="/api/onboarding")
+
+LEARNER_PROFILES: list[dict[str, str]] = [
+    {"id": "beginner", "label": "Complete Beginner", "description": "Starting fresh with zero prior coding or tech experience."},
+    {"id": "school_student", "label": "School Student", "description": "Exploring digital literacy, logic, and future career options."},
+    {"id": "college_student", "label": "College Student", "description": "Building real skills for internships, projects, and placements."},
+    {"id": "self_taught", "label": "Self-Taught Learner", "description": "Learning independently and ready to prove your abilities."},
+    {"id": "fresher", "label": "Fresher", "description": "Recent graduate looking to stand out with verified skills."},
+    {"id": "job_seeker", "label": "Job Seeker", "description": "Preparing applications, resumes, and interviews for roles."},
+    {"id": "working_professional", "label": "Working Professional", "description": "Upskilling to advance in your current career track."},
+    {"id": "career_switcher", "label": "Career Switcher", "description": "Transitioning into a new technology or data domain."},
+]
+
+LEARNING_GOALS: list[dict[str, str]] = [
+    {"id": "explore", "label": "Explore career options"},
+    {"id": "learn_from_scratch", "label": "Learn programming from scratch"},
+    {"id": "new_skill", "label": "Learn a new skill"},
+    {"id": "strengths_weaknesses", "label": "Discover strengths and weaknesses"},
+    {"id": "build_projects", "label": "Build practical projects"},
+    {"id": "internships", "label": "Prepare for internships"},
+    {"id": "campus_placements", "label": "Prepare for campus placements"},
+    {"id": "resume_ats", "label": "Improve resume and ATS compatibility"},
+    {"id": "interviews", "label": "Prepare for interviews"},
+    {"id": "job_ready", "label": "Become job-ready"},
+    {"id": "credentials", "label": "Earn verified credentials"},
+    {"id": "upskill", "label": "Upskill in my current profession"},
+    {"id": "switch_careers", "label": "Switch careers"},
+    {"id": "guide_me", "label": "I'm not sure — Guide me"},
+]
+
+LEARNING_PATHS: list[dict[str, Any]] = [
+    {"id": "PATH-01", "title": "Computer Fundamentals", "category": "Foundations", "skills": ["S01", "S16"], "level": "beginner"},
+    {"id": "PATH-02", "title": "Programming Fundamentals", "category": "Foundations", "skills": ["S01", "S02"], "level": "beginner"},
+    {"id": "PATH-03", "title": "Python for Beginners", "category": "Programming", "skills": ["S01", "S04"], "level": "beginner"},
+    {"id": "PATH-04", "title": "Web Development Fundamentals", "category": "Web", "skills": ["S02", "S03"], "level": "beginner"},
+    {"id": "PATH-05", "title": "Data Structures and Algorithms", "category": "CS Core", "skills": ["S01", "S06"], "level": "intermediate"},
+    {"id": "PATH-06", "title": "AI and Machine Learning Foundations", "category": "AI & Data", "skills": ["S01", "S05"], "level": "intermediate"},
+    {"id": "PATH-07", "title": "Data Analysis Foundations", "category": "AI & Data", "skills": ["S05", "S10"], "level": "beginner"},
+    {"id": "PATH-08", "title": "Digital Literacy", "category": "Foundations", "skills": ["S10"], "level": "beginner"},
+    {"id": "PATH-09", "title": "Communication Skills", "category": "Career", "skills": ["S16", "S17"], "level": "beginner"},
+    {"id": "PATH-10", "title": "Logical Thinking and Problem Solving", "category": "Foundations", "skills": ["S01", "S06"], "level": "beginner"},
+    {"id": "PATH-11", "title": "Career Discovery", "category": "Exploration", "skills": ["S01", "S02", "S05"], "level": "beginner"},
+    {"id": "PATH-12", "title": "Internship Preparation", "category": "Career", "skills": ["S01", "S04", "S05"], "level": "intermediate"},
+    {"id": "PATH-13", "title": "Placement Preparation", "category": "Career", "skills": ["S01", "S05", "S06"], "level": "intermediate"},
+]
+
+CURATED_ROLES: list[dict[str, Any]] = [
+    {"id": "CR01", "title": "Full Stack Developer", "category": "Engineering", "skills": ["S01", "S02", "S03", "S05"], "starter": "Web Development Fundamentals"},
+    {"id": "CR02", "title": "Python Developer", "category": "Engineering", "skills": ["S01", "S04", "S05"], "starter": "Python for Beginners"},
+    {"id": "CR03", "title": "Java Developer", "category": "Engineering", "skills": ["S01", "S04", "S06"], "starter": "Programming Fundamentals"},
+    {"id": "CR04", "title": "Mobile App Developer", "category": "Engineering", "skills": ["S02", "S03", "S04"], "starter": "Web Development Fundamentals"},
+    {"id": "CR05", "title": "AI Engineer", "category": "AI & Data", "skills": ["S01", "S05", "S06"], "starter": "AI and Machine Learning Foundations"},
+    {"id": "CR06", "title": "Generative AI Developer", "category": "AI & Data", "skills": ["S01", "S02", "S05"], "starter": "Python for Beginners"},
+    {"id": "CR07", "title": "Data Scientist", "category": "AI & Data", "skills": ["S01", "S05", "S10"], "starter": "Data Analysis Foundations"},
+    {"id": "CR08", "title": "Data Engineer", "category": "AI & Data", "skills": ["S01", "S05", "S04"], "starter": "Data Analysis Foundations"},
+    {"id": "CR09", "title": "Cloud Engineer", "category": "Infrastructure", "skills": ["S01", "S04"], "starter": "Computer Fundamentals"},
+    {"id": "CR10", "title": "DevOps Engineer", "category": "Infrastructure", "skills": ["S01", "S04"], "starter": "Computer Fundamentals"},
+    {"id": "CR11", "title": "Cybersecurity Analyst", "category": "Security", "skills": ["S01", "S04"], "starter": "Computer Fundamentals"},
+    {"id": "CR12", "title": "Software Tester", "category": "Quality", "skills": ["S01", "S02", "S04"], "starter": "Programming Fundamentals"},
+    {"id": "CR13", "title": "UI/UX Designer", "category": "Design", "skills": ["S03", "S16"], "starter": "Web Development Fundamentals"},
+    {"id": "CR14", "title": "Product Designer", "category": "Design", "skills": ["S03", "S16", "S17"], "starter": "Communication Skills"},
+    {"id": "CR15", "title": "Product Manager", "category": "Product", "skills": ["S10", "S16", "S17"], "starter": "Career Discovery"},
+    {"id": "CR16", "title": "Business Intelligence Analyst", "category": "AI & Data", "skills": ["S05", "S10"], "starter": "Data Analysis Foundations"},
+    {"id": "CR17", "title": "Database Administrator", "category": "Infrastructure", "skills": ["S05", "S04"], "starter": "Data Analysis Foundations"},
+    {"id": "CR18", "title": "Network Engineer", "category": "Infrastructure", "skills": ["S04"], "starter": "Computer Fundamentals"},
+    {"id": "CR19", "title": "Technical Support Engineer", "category": "Operations", "skills": ["S04", "S16"], "starter": "Computer Fundamentals"},
+    {"id": "CR20", "title": "Digital Marketing Specialist", "category": "Growth", "skills": ["S10", "S16"], "starter": "Digital Literacy"},
+    {"id": "CR21", "title": "Technical Writer", "category": "Content", "skills": ["S03", "S16", "S17"], "starter": "Communication Skills"},
+]
+
+
+@onboarding_api.get("/catalog")
+def get_onboarding_catalog():
+    """Return learner profiles, goals, beginner paths, organizer roles, and curated roles."""
+    engine = current_app.extensions["database"]
+    with engine.connect() as conn:
+        organizer_roles = [
+            {"id": r["id"], "title": r["title"], "level": r["level"], "source": "organizer"}
+            for r in conn.execute(select(db.roles.c.id, db.roles.c.title, db.roles.c.level).order_by(db.roles.c.id)).mappings()
+        ]
+    return {
+        "data": {
+            "learner_profiles": LEARNER_PROFILES,
+            "learning_goals": LEARNING_GOALS,
+            "learning_paths": LEARNING_PATHS,
+            "organizer_roles": organizer_roles,
+            "curated_roles": [{**r, "source": "platform_curated"} for r in CURATED_ROLES],
+            "counts": {
+                "profiles": len(LEARNER_PROFILES),
+                "goals": len(LEARNING_GOALS),
+                "learning_paths": len(LEARNING_PATHS),
+                "organizer_roles": len(organizer_roles),
+                "curated_roles": len(CURATED_ROLES),
+                "total_roles": len(organizer_roles) + len(CURATED_ROLES),
+            },
+        }
+    }
+
+
+@onboarding_api.post("/recommend")
+def recommend_paths():
+    """Deterministic career & learning-path discovery. Never treats interest as verified skill."""
+    payload = request.get_json(silent=True) or {}
+    profile = str(payload.get("profile_id", "beginner")).strip()
+    goals = {str(g).strip() for g in (payload.get("goals") or [])}
+    interest = str(payload.get("interest", "")).strip().lower()
+    experience = str(payload.get("experience_level", "none")).strip().lower()
+
+    recs: list[dict[str, Any]] = []
+    if profile in {"beginner", "school_student"} or experience == "none" or "learn_from_scratch" in goals:
+        recs.append({
+            "id": "PATH-03",
+            "title": "Python for Beginners",
+            "type": "learning_path",
+            "reason": "Starts gently with practical fundamentals before choosing a specialized job role.",
+            "next_url": "/assessment?skill_id=S01",
+        })
+    if "data" in interest or "ai" in interest or "analytics" in interest:
+        recs.append({
+            "id": "CR07",
+            "title": "Data Scientist / Data Analysis Foundations",
+            "type": "career_path",
+            "reason": "Matches your stated interest in data and AI; starts with SQL and Python basics.",
+            "next_url": "/roadmap?skill_id=S05",
+        })
+    if "web" in interest or "design" in interest or "frontend" in interest:
+        recs.append({
+            "id": "CR01",
+            "title": "Full Stack Developer",
+            "type": "career_path",
+            "reason": "Matches your interest in building visible web products using HTML/CSS and JavaScript.",
+            "next_url": "/roadmap?skill_id=S02",
+        })
+    if "campus_placements" in goals or "internships" in goals:
+        recs.append({
+            "id": "PATH-13",
+            "title": "Placement Preparation",
+            "type": "learning_path",
+            "reason": "Focuses directly on coding, debugging, and core problem solving for placements.",
+            "next_url": "/assessment?skill_id=S01",
+        })
+    if "guide_me" in goals or len(recs) < 3:
+        for fallback in [
+            {
+                "id": "PATH-11",
+                "title": "Career Discovery",
+                "type": "learning_path",
+                "reason": "Explore short beginner challenges across programming, web, and data without locking into one job.",
+                "next_url": "/assessment",
+            },
+            {
+                "id": "PATH-04",
+                "title": "Web Development Fundamentals",
+                "type": "learning_path",
+                "reason": "Fast visual feedback loop ideal for building your first practical projects.",
+                "next_url": "/roadmap?skill_id=S03",
+            },
+            {
+                "id": "PATH-07",
+                "title": "Data Analysis Foundations",
+                "type": "learning_path",
+                "reason": "Strong entry point for both technical and business-focused careers.",
+                "next_url": "/roadmap?skill_id=S05",
+            },
+        ]:
+            if all(r["id"] != fallback["id"] for r in recs) and len(recs) < 3:
+                recs.append(fallback)
+
+    return {
+        "data": {
+            "recommendations": recs[:3],
+            "method": "deterministic_interest_discovery",
+            "note": "Interest selections never award verified skills or proficiency levels.",
+        }
+    }

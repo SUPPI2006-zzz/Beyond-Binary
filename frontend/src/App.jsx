@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext'
 import { AppShell } from './layouts/AppShell'
 
 const LandingFoundation = lazy(() => import('./pages/LandingFoundation'))
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 const LearnerPage = lazy(() => import('./pages/LearnerPage'))
 const AssessmentPage = lazy(() => import('./pages/AssessmentPage'))
 const RoadmapPage = lazy(() => import('./pages/RoadmapPage'))
@@ -34,6 +35,7 @@ export default function App() {
               <Routes>
                 <Route element={<AppShell />}>
                   <Route index element={<LandingFoundation />} />
+                  <Route path="/onboarding" element={<OnboardingPage />} />
                   <Route path="/learner" element={<LearnerPage />} />
                   <Route path="/assessment" element={<AssessmentPage />} />
                   <Route path="/roadmap" element={<RoadmapPage />} />

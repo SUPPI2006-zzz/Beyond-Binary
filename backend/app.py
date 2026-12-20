@@ -10,6 +10,7 @@ from backend.routes.assessments import assessments_api
 from backend.routes.catalog import api
 from backend.routes.chat import chat_api
 from backend.routes.credentials import credentials_api
+from backend.routes.onboarding import onboarding_api
 from backend.routes.recruitment import recruitment_api
 from backend.routes.resumes import resumes_api
 from backend.routes.roadmaps import roadmaps_api
@@ -35,6 +36,7 @@ def create_app(url=None):
     app.register_blueprint(assessments_api)
     app.register_blueprint(roadmaps_api)
     app.register_blueprint(credentials_api)
+    app.register_blueprint(onboarding_api)
     app.register_blueprint(recruitment_api)
     app.register_blueprint(chat_api)
     app.register_blueprint(admin_auth_api)
@@ -46,6 +48,8 @@ def create_app(url=None):
         "/api/verify",
         "/api/chat/status",
         "/api/rag/status",
+        "/api/onboarding/catalog",
+        "/api/onboarding/recommend",
     }
     _PUBLIC_GET_PREFIXES = (
         "/api/skills",

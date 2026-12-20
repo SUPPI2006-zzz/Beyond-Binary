@@ -157,7 +157,7 @@ export default function LandingFoundation() {
           {/* Primary & Secondary Actions */}
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
             <MagneticCTA
-              to="/learner"
+              to="/onboarding"
               className="bb-btn-cobalt inline-flex items-center gap-2.5 px-7 py-3.5 text-sm sm:text-base font-semibold no-underline"
             >
               <span>Start Your Journey</span>
