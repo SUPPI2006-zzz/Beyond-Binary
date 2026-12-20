@@ -201,6 +201,7 @@ def reindex_knowledge_base(
     embedding_provider: EmbeddingProvider | None = None,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     overlap: int = DEFAULT_CHUNK_OVERLAP,
+    force: bool = False,
 ) -> dict[str, Any]:
     """Incrementally ingest, chunk, optionally embed, and prune stale knowledge documents."""
     emb_prov = embedding_provider or EmbeddingProvider()
@@ -221,7 +222,7 @@ def reindex_knowledge_base(
     for d in docs:
         fp = _fingerprint(d["title"] + "\n" + d["body"])
         prev = existing_docs.get(d["source_uri"])
-        if prev and prev["content_fingerprint"] == fp:
+        if not force and prev and prev["content_fingerprint"] == fp:
             skipped += 1
             continue
 
