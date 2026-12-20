@@ -39,12 +39,37 @@ const DEFAULT_ORBITS = [
 
 const FALLBACK_NODES = [
   { id: 'S01', name: 'Python', category: 'Programming', level: 3, state: 'confirmed', deps: [] },
-  { id: 'S02', name: 'JavaScript', category: 'Web', level: 2, state: 'provisional', deps: [] },
+  { id: 'S02', name: 'JavaScript', category: 'Programming', level: 2, state: 'provisional', deps: [] },
   { id: 'S03', name: 'HTML & CSS', category: 'Web', level: 2, state: 'confirmed', deps: [] },
   { id: 'S04', name: 'Git & VCS', category: 'Tools', level: 2, state: 'confirmed', deps: [] },
   { id: 'S05', name: 'SQL', category: 'Databases', level: 1, state: 'provisional', deps: [] },
   { id: 'S06', name: 'Data Structures', category: 'DSA', level: 0, state: 'missing', deps: ['S01'] },
 ]
+
+const EXTENDED_LANGUAGES = [
+  { id: 'LANG-TS', name: 'TypeScript', category: 'Languages', level: 0, state: 'missing', deps: ['S02'] },
+  { id: 'LANG-JAVA', name: 'Java', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-C', name: 'C', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-CPP', name: 'C++', category: 'Languages', level: 0, state: 'missing', deps: ['LANG-C'] },
+  { id: 'LANG-CS', name: 'C#', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-GO', name: 'Go (Golang)', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-RUST', name: 'Rust', category: 'Languages', level: 0, state: 'missing', deps: ['LANG-C'] },
+  { id: 'LANG-KT', name: 'Kotlin', category: 'Languages', level: 0, state: 'missing', deps: ['LANG-JAVA'] },
+  { id: 'LANG-SWIFT', name: 'Swift', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-PHP', name: 'PHP', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-RUBY', name: 'Ruby', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-DART', name: 'Dart', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-R', name: 'R', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-SCALA', name: 'Scala', category: 'Languages', level: 0, state: 'missing', deps: ['LANG-JAVA'] },
+  { id: 'LANG-BASH', name: 'Bash / Shell', category: 'Languages', level: 0, state: 'missing', deps: [] },
+  { id: 'LANG-SOL', name: 'Solidity', category: 'Languages', level: 0, state: 'missing', deps: ['S02'] },
+]
+
+function mergeWithLanguages(baseNodes) {
+  const existingNames = new Set(baseNodes.map((n) => (n.name || '').trim().toLowerCase()))
+  const extras = EXTENDED_LANGUAGES.filter((l) => !existingNames.has(l.name.toLowerCase()))
+  return [...baseNodes, ...extras]
+}
 
 function enrichNodes(raw) {
   return raw.map((s, idx) => {
@@ -69,7 +94,7 @@ export function SkillUniverse() {
   const { isAuthenticated, profile } = useAuth()
   const isDark = theme === 'dark'
 
-  const [rawNodes, setRawNodes] = useState(FALLBACK_NODES)
+  const [rawNodes, setRawNodes] = useState(() => mergeWithLanguages(FALLBACK_NODES))
   const [sourceLabel, setSourceLabel] = useState('Taxonomy demonstration preview')
   const [selected, setSelected] = useState(null)
   const [viewMode, setViewMode] = useState(mode === 'lite' ? 'list' : '3d')
@@ -94,7 +119,7 @@ export function SkillUniverse() {
       try {
         const res = await apiRequest('/skills')
         if (!active || !res?.data?.length) return
-        const sample = res.data.slice(0, 10)
+        const sample = res.data
 
         let learnerSkillMap = null
         if (isAuthenticated && profile?.learner_id) {
@@ -141,12 +166,13 @@ export function SkillUniverse() {
         })
 
         if (!active) return
-        setRawNodes(mapped)
-        setSelected(mapped[0])
+        const combined = mergeWithLanguages(mapped)
+        setRawNodes(combined)
+        setSelected(combined[0])
         setSourceLabel(
           learnerSkillMap !== null
-            ? 'Your authenticated persisted skill profile'
-            : 'Live /api/skills taxonomy (demo proficiency state)'
+            ? 'Your authenticated persisted skill profile + languages'
+            : 'Full taxonomy + programming languages (unassessed demo state)'
         )
       } catch {
         // Retain honest labeled fallback preview
@@ -403,6 +429,31 @@ export function SkillUniverse() {
 
         {/* Detail Inspector Panel */}
         <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[var(--bb-border)] bg-[var(--bb-surface)] p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <label className="block space-y-1 text-xs">
+              <span className="bb-label-caps">Select Planet / Language ({filteredNodes.length})</span>
+              <select
+                value={activeNode === 'CORE' ? 'CORE' : activeNode?.id || ''}
+                onChange={(e) => {
+                  const val = e.target.value
+                  if (val === 'CORE') {
+                    setSelected('CORE')
+                  } else {
+                    const match = filteredNodes.find((n) => n.id === val)
+                    if (match) setSelected(match)
+                  }
+                }}
+                className="w-full rounded-[8px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-3 py-2 font-data text-xs text-[var(--bb-ink)] focus:border-[var(--bb-cobalt)] focus:outline-none"
+              >
+                <option value="CORE">Central Energy Core (Overview)</option>
+                {filteredNodes.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.name} — {n.category} ({n.id})
+                  </option>
+                ))}
+              </select>
+            </label>
+
           {activeNode === 'CORE' ? (
             <div className="space-y-3">
               <div className="bb-lime-chip inline-block rounded-[4px] px-2 py-0.5 text-[10px] uppercase">
@@ -469,6 +520,7 @@ export function SkillUniverse() {
           ) : (
             <div className="text-xs text-[var(--bb-ink-muted)]">Select a planet or the central core to inspect details.</div>
           )}
+          </div>
 
           {/* Legend */}
           <div className="pt-3 border-t border-[var(--bb-border)] flex flex-wrap gap-3 font-data text-[10px] text-[var(--bb-ink-muted)]">
