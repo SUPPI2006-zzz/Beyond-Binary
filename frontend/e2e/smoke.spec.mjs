@@ -69,6 +69,13 @@ test('live full-stack browser smoke, theme/motion persistence, mobile layout, an
   await page.goto('/assistant')
   await expect(page.getByRole('heading', { name: 'Career Assistant' })).toBeVisible()
 
+  // 8b. Floating Binary AI Mascot responds to "what skills must i learn"
+  await page.getByRole('button', { name: 'Open Binary AI assistant' }).click({ force: true })
+  await page.getByPlaceholder('Ask Binary AI…').fill('what skills must i learn')
+  await page.getByRole('button', { name: 'Send message to Binary AI' }).click()
+  await expect(page.getByText(/Grounded retrieval fallback|Job role/i).first()).toBeVisible({ timeout: 10000 })
+  await page.screenshot({ path: 'test-results/binary-ai-chat-fixed.png' })
+
   // 9. Mobile 390px layout check (no horizontal overflow)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

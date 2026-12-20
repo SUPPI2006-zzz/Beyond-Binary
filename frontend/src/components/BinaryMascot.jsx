@@ -20,10 +20,12 @@ export function BinaryMascot() {
   const [messages, setMessages] = useState([])
   const [error, setError] = useState(null)
 
-  const handleSend = async (e) => {
-    e.preventDefault()
-    const trimmed = query.trim()
+  const [lastQuery, setLastQuery] = useState('')
+
+  const sendMessage = async (text) => {
+    const trimmed = text.trim()
     if (!trimmed || loading) return
+    setLastQuery(trimmed)
     setQuery('')
     setError(null)
     setMessages((prev) => [...prev, { role: 'user', text: trimmed }])
@@ -33,7 +35,8 @@ export function BinaryMascot() {
       let sid = sessionId
       if (!sid) {
         const created = await api.createChatSession({ learner_id: 'L050', language: 'en' })
-        sid = created.data?.id || created.data?.session_id
+        sid = created.data?.session_id || created.data?.id
+        if (!sid) throw new Error('Could not initialize a chat session.')
         setSessionId(sid)
       }
       const res = await api.sendChatMessage(sid, {
@@ -48,14 +51,24 @@ export function BinaryMascot() {
           role: 'assistant',
           text: data.answer || data.reply || 'No response returned from the assistant.',
           citations: data.citations || [],
-          mode: data.retrieval_mode || data.provider_mode || 'grounded_fallback',
+          mode: data.retrieval_mode || data.generation_mode || 'grounded_fallback',
         },
       ])
     } catch (err) {
-      setError(err.message || 'Assistant endpoint unavailable.')
+      if (err?.status === 404) {
+        setSessionId(null)
+        setError('Chat session was unavailable or the assistant backend needs a restart. Please retry.')
+      } else {
+        setError(err?.message || 'Unable to reach Binary AI right now. Please try again.')
+      }
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleSend = (e) => {
+    e.preventDefault()
+    sendMessage(query)
   }
 
   return (
@@ -115,8 +128,17 @@ export function BinaryMascot() {
               <div className="font-data text-[11px] text-[var(--bb-plasma-cyan)]">Retrieving grounded context…</div>
             )}
             {error && (
-              <div role="alert" className="rounded-[8px] border border-[var(--bb-coral)] p-2 text-[var(--bb-coral-ink)]">
-                {error}
+              <div role="alert" className="rounded-[8px] border border-[var(--bb-coral)] p-2.5 text-[var(--bb-coral-ink)] space-y-2">
+                <div>{error}</div>
+                {lastQuery && (
+                  <button
+                    type="button"
+                    onClick={() => sendMessage(lastQuery)}
+                    className="rounded-[6px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1 font-data text-[10px] text-[var(--bb-ink)] cursor-pointer hover:border-[var(--bb-cobalt)]"
+                  >
+                    Retry question
+                  </button>
+                )}
               </div>
             )}
           </div>
