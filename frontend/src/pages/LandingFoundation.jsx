@@ -140,7 +140,7 @@ export default function LandingFoundation() {
             style={{ fontSize: 'clamp(3rem, 8.2vw, 7.25rem)' }}
           >
             <span className="block">Ability Beyond</span>
-            <span className="bb-gradient-text block mt-1">Credentials.</span>
+            <span className="block mt-1">Credentials.</span>
           </h1>
 
           <p className="mt-7 max-w-2xl text-base sm:text-lg md:text-xl text-[var(--bb-ink-muted)] leading-relaxed">
