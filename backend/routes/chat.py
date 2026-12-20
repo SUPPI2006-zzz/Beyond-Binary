@@ -20,7 +20,7 @@ chat_api = Blueprint("chat", __name__, url_prefix="/api")
 
 _LEARNER_RE = re.compile(r"L[0-9]{3}")
 _CHAT_RE = re.compile(r"CHAT-[0-9a-f]{12}")
-_ALLOWED_LANGUAGES = {"en", "kn"}
+_ALLOWED_LANGUAGES = {"en", "kn", "hi"}
 _MAX_MSG_CHARS = 2000
 
 
@@ -44,7 +44,7 @@ def _validate_language(raw: Any) -> str:
     if raw is None or raw == "":
         return "en"
     if not isinstance(raw, str) or raw not in _ALLOWED_LANGUAGES:
-        raise BadRequest("Unsupported language; allowed values are 'en' or 'kn'.")
+        raise BadRequest("Unsupported language; allowed values are 'en', 'kn', or 'hi'.")
     return raw
 
 
