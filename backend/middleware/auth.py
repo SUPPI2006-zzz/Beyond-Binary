@@ -1,4 +1,4 @@
-"""Strict Supabase JWT verification middleware and server-managed RBAC decorators."""
+"""Strict JWT verification middleware for Neon Auth and Supabase Auth with server-managed RBAC."""
 from __future__ import annotations
 
 import functools
@@ -15,37 +15,78 @@ from werkzeug.exceptions import Forbidden, Unauthorized
 from backend.models import schema as db
 
 
+def _get_auth_provider() -> str:
+    """Determine which auth provider is configured."""
+    neon_auth_url = os.environ.get("NEON_AUTH_BASE_URL", "").strip()
+    neon_jwks = os.environ.get("NEON_AUTH_JWKS_URL", "").strip()
+    supabase_jwks = os.environ.get("SUPABASE_JWKS_URL", "").strip()
+    supabase_secret = os.environ.get("SUPABASE_JWT_SECRET", "").strip()
+    
+    if neon_auth_url and neon_jwks:
+        return "neon"
+    elif supabase_jwks or supabase_secret:
+        return "supabase"
+    return "none"
+
+
 def _allowed_algorithms() -> list[str]:
-    if os.environ.get("SUPABASE_JWT_SECRET", "").strip():
-        return ["HS256"]
-    return ["RS256", "ES256"]
+    """Get allowed JWT algorithms based on auth provider."""
+    provider = _get_auth_provider()
+    if provider == "neon":
+        # Neon Better Auth uses RS256 by default
+        return ["RS256", "ES256"]
+    elif provider == "supabase":
+        if os.environ.get("SUPABASE_JWT_SECRET", "").strip():
+            return ["HS256"]
+        return ["RS256", "ES256"]
+    return ["RS256", "ES256", "HS256"]
 
 
 def verify_bearer_token(token: str) -> dict[str, Any]:
     """
-    Cryptographically verify a Supabase access token.
+    Cryptographically verify JWT from Neon Auth or Supabase Auth.
     Never accepts unsigned JWTs, algorithm substitution, or arbitrary issuer keys.
     """
     if not token or token.count(".") != 2:
         raise Unauthorized("Malformed authentication token.")
 
-    issuer = os.environ.get("SUPABASE_JWT_ISSUER", "").strip()
-    audience = os.environ.get("SUPABASE_JWT_AUDIENCE", "authenticated").strip()
-    jwt_secret = os.environ.get("SUPABASE_JWT_SECRET", "").strip()
-    jwks_url = os.environ.get("SUPABASE_JWKS_URL", "").strip()
-
-    if not jwt_secret and not jwks_url:
+    provider = _get_auth_provider()
+    
+    if provider == "none":
         raise Unauthorized("Authentication provider is not configured on the server.")
 
+    # Get provider-specific configuration
+    if provider == "neon":
+        jwks_url = os.environ.get("NEON_AUTH_JWKS_URL", "").strip()
+        issuer = os.environ.get("NEON_AUTH_BASE_URL", "").strip().rstrip("/")
+        audience = None  # Neon Auth doesn't use aud claim by default
+        jwt_secret = None
+    else:  # supabase
+        jwks_url = os.environ.get("SUPABASE_JWKS_URL", "").strip()
+        issuer = os.environ.get("SUPABASE_JWT_ISSUER", "").strip()
+        audience = os.environ.get("SUPABASE_JWT_AUDIENCE", "authenticated").strip()
+        jwt_secret = os.environ.get("SUPABASE_JWT_SECRET", "").strip()
+
+    if not jwt_secret and not jwks_url:
+        raise Unauthorized(f"Authentication provider ({provider}) is not fully configured.")
+
+    # Verify algorithm
     header = jwt.get_unverified_header(token)
     alg = header.get("alg")
     allowed = _allowed_algorithms()
     if alg not in allowed:
         raise Unauthorized(f"Disallowed JWT signing algorithm '{alg}'.")
 
-    options = {"require": ["exp", "sub"], "verify_aud": bool(audience), "verify_iss": bool(issuer)}
+    # Decode and verify
+    options = {
+        "require": ["exp", "sub"],
+        "verify_aud": bool(audience),
+        "verify_iss": bool(issuer),
+    }
+    
     try:
         if jwt_secret:
+            # HS256 with shared secret (Supabase)
             claims = jwt.decode(
                 token,
                 jwt_secret,
@@ -55,7 +96,8 @@ def verify_bearer_token(token: str) -> dict[str, Any]:
                 options=options,
             )
         else:
-            jwk_client = PyJWKClient(jwks_url, cache_keys=True, timeout=5)
+            # RS256/ES256 with JWKS (Neon Auth or Supabase)
+            jwk_client = PyJWKClient(jwks_url, cache_keys=True, timeout=10)
             signing_key = jwk_client.get_signing_key_from_jwt(token).key
             claims = jwt.decode(
                 token,
@@ -68,11 +110,15 @@ def verify_bearer_token(token: str) -> dict[str, Any]:
     except jwt.ExpiredSignatureError as exc:
         raise Unauthorized("Authentication token has expired.") from exc
     except jwt.InvalidTokenError as exc:
-        raise Unauthorized("Invalid authentication token.") from exc
+        raise Unauthorized(f"Invalid authentication token: {str(exc)}") from exc
 
+    # Validate subject
     sub = claims.get("sub")
     if not isinstance(sub, str) or not sub.strip():
         raise Unauthorized("Token subject (sub) is missing or invalid.")
+    
+    # Add provider info to claims
+    claims["_auth_provider"] = provider
     return claims
 
 

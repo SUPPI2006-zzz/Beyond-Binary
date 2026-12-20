@@ -177,7 +177,7 @@ export default function AuthPage() {
           return
         }
         if (!isSupabaseConfigured || !supabase) {
-          setError('Live Auth is not configured in this environment.')
+          setError('Live authentication is not configured. Please contact support.')
           setStatus('error')
           return
         }
@@ -224,13 +224,13 @@ export default function AuthPage() {
 
           <div className="relative z-10 space-y-2">
             <span className="bb-lime-chip rounded-[6px] px-2.5 py-1 text-[10px] uppercase tracking-wider">
-              Beyond Binary · Auth
+              Beyond Binary · Authentication
             </span>
             <h2 className="font-editorial text-3xl font-bold leading-tight pt-2">
               Proof-backed identity for learners &amp; teams.
             </h2>
             <p className="text-xs text-[#D9E2F5] leading-relaxed">
-              Protected by Supabase Auth, email confirmation, role-based access control, and Ed25519 digital credentials.
+              Protected by {isNeonAuthConfigured ? 'Neon Better Auth' : 'secure authentication'}, email confirmation, role-based access control, and Ed25519 digital credentials.
             </p>
           </div>
 
@@ -255,7 +255,7 @@ export default function AuthPage() {
           <div className="bb-hero-copy border-b border-[var(--bb-border)] pb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <div className="bb-label-caps">
-                Authentication · {isNeonAuthConfigured ? 'Neon Auth' : 'Supabase Auth'}
+                Authentication · {isNeonAuthConfigured ? 'Neon Better Auth' : isSupabaseConfigured ? 'Supabase Auth' : 'Demo Mode'}
               </div>
               <h1 className="font-editorial text-3xl font-bold mt-1 text-[var(--bb-ink)]">
                 {tab === 'register' ? 'Create your dossier account' : tab === 'forgot' ? 'Recover access' : 'Sign in to Beyond Binary'}
@@ -266,10 +266,10 @@ export default function AuthPage() {
               showLabel
               label={
                 isNeonAuthConfigured
-                  ? 'Neon Auth Connected'
+                  ? 'Neon Auth Live'
                   : isSupabaseConfigured
-                    ? 'Supabase Configured'
-                    : 'Env Keys Pending (Demo Active)'
+                    ? 'Supabase Live'
+                    : 'Demo Mode'
               }
             />
           </div>
