@@ -21,6 +21,56 @@ _INJECTION_PATTERNS = (
 )
 
 
+_GREETING_PATTERN = re.compile(
+    r"^\s*(hi|hello|hey|hii+|heyy+|hola|yo|good\s+(morning|afternoon|evening)|namaste|नमस्ते|ನಮಸ್ಕಾರ|how\s+are\s+you|who\s+are\s+you|what\s+can\s+you\s+do|help|thanks?|thank\s+you|bye|goodbye)[!?.।,\s]*$",
+    re.IGNORECASE,
+)
+
+
+def _match_conversational_reply(message: str, lang: str) -> dict[str, Any] | None:
+    """Return a warm, instant reply for greetings, thanks, or basic help without hitting RAG/LLM."""
+    text = (message or "").strip()
+    if not _GREETING_PATTERN.match(text):
+        return None
+    low = text.lower()
+
+    if any(k in low for k in ("thank",)):
+        ans = {
+            "hi": "आपका स्वागत है! अगर कोई और सवाल हो — स्किल्स, रोडमैप या असेसमेंट के बारे में — तो बेझिझक पूछें।",
+            "kn": "ಸ್ವಾಗತ! ಕೌಶಲ್ಯಗಳು, ರೋಡ್‌ಮ್ಯಾಪ್ ಅಥವಾ ಮೌಲ್ಯಮಾಪನದ ಬಗ್ಗೆ ಯಾವುದೇ ಪ್ರಶ್ನೆಯಿದ್ದರೆ ಕೇಳಿ.",
+            "en": "You're welcome! Ask anytime if you want help with skills, assessments, roadmaps, or credentials.",
+        }[lang]
+    elif any(k in low for k in ("bye", "goodbye")):
+        ans = {
+            "hi": "अलविदा! अपनी सीखने की यात्रा जारी रखें और जब भी ज़रूरत हो वापस आएं।",
+            "kn": "ವಿದಾಯ! ನಿಮ್ಮ ಕಲಿಕೆಯ ಪ್ರಯಾಣವನ್ನು ಮುಂದುವರಿಸಿ, ಅಗತ್ಯವಿದ್ದಾಗ ಮರಳಿ ಬನ್ನಿ.",
+            "en": "Goodbye! Keep building your skills — I'll be here whenever you need guidance.",
+        }[lang]
+    elif any(k in low for k in ("who are you", "what can you do", "help")):
+        ans = {
+            "hi": "मैं Binary AI हूँ, आपका करियर और स्किल गाइड। मैं स्किल गैप, प्रैक्टिकल असेसमेंट, पर्सनलाइज्ड रोडमैप, रेज़्यूमे ATS और Ed25519 स्किल पासपोर्ट में आपकी मदद कर सकता हूँ।",
+            "kn": "ನಾನು Binary AI, ನಿಮ್ಮ ವೃತ್ತಿ ಮತ್ತು ಕೌಶಲ್ಯ ಮಾರ್ಗದರ್ಶಿ. ಕೌಶಲ್ಯ ಅಂತರಗಳು, ಮೌಲ್ಯಮಾಪನಗಳು, ರೋಡ್‌ಮ್ಯಾಪ್, ರೆಸ್ಯೂಮ್ ATS ಮತ್ತು Ed25519 ಸ್ಕಿಲ್ ಪಾಸ್‌ಪೋರ್ಟ್ ಬಗ್ಗೆ ಸಹಾಯ ಮಾಡುತ್ತೇನೆ.",
+            "en": "I'm Binary AI, your Beyond Binary career coach! I can help you explore skills, start practical assessments (English, Kannada, or Hindi), plan a weekly roadmap, analyze your resume, and check Ed25519 credential eligibility.",
+        }[lang]
+    else:
+        ans = {
+            "hi": "नमस्ते! मैं Binary AI हूँ। आज मैं आपकी कैसे मदद करूँ — कोई स्किल सीखना है, असेसमेंट शुरू करना है, या अपना रोडमैप बनाना है?",
+            "kn": "ನಮಸ್ಕಾರ! ನಾನು Binary AI. ಇಂದು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ — ಕೌಶಲ್ಯಗಳನ್ನು ತಿಳಿಯಬೇಕೇ, ಮೌಲ್ಯಮಾಪನ ಪ್ರಾರಂಭಿಸಬೇಕೇ, ಅಥವಾ ರೋಡ್‌ಮ್ಯಾಪ್ ಬೇಕೇ?",
+            "en": "Hey there! I'm Binary AI 👋 How can I help you today? You can ask me what skills to learn, how to start an assessment, build a roadmap, or earn a Skill Passport credential.",
+        }[lang]
+
+    return {
+        "answer": ans,
+        "citations": [],
+        "retrieved_evidence_summaries": [],
+        "suggested_actions": ["What skills should I learn first?", "How do I earn a verified credential?"],
+        "response_language": lang,
+        "retrieval_mode": "conversational_direct",
+        "generation_mode": "conversational_direct",
+        "model": None,
+    }
+
+
 def is_prompt_injection_or_unauthorized(message: str) -> bool:
     """Detect attempts to reveal secrets/answer keys, inspect other users, or mutate DB state."""
     return any(p.search(message or "") for p in _INJECTION_PATTERNS)
@@ -214,6 +264,10 @@ def generate_grounded_reply(
             "generation_mode": "safety_refusal",
             "model": None,
         }
+
+    direct = _match_conversational_reply(message, lang)
+    if direct is not None:
+        return direct
 
     retrieval = retrieve_chunks(conn, query=message, top_k=eff_top_k, language_filter=lang)
     chunks = retrieval["chunks"]

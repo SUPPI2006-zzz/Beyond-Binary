@@ -180,7 +180,14 @@ export function BinaryMascot() {
               </div>
             ))}
             {loading && (
-              <div className="font-data text-[11px] text-[var(--bb-plasma-cyan)]">Retrieving grounded context…</div>
+              <div className="mr-4 inline-flex items-center gap-2 rounded-[12px] border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] px-3 py-2 font-data text-[11px] text-[var(--bb-ink-muted)]">
+                <span className="inline-flex gap-1" aria-hidden="true">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--bb-plasma-cyan)] animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--bb-plasma-cyan)] animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--bb-plasma-cyan)] animate-bounce" style={{ animationDelay: '300ms' }} />
+                </span>
+                <span>Thinking…</span>
+              </div>
             )}
             {error && (
               <div role="alert" className="rounded-[8px] border border-[var(--bb-coral)] p-2.5 text-[var(--bb-coral-ink)] space-y-2">
