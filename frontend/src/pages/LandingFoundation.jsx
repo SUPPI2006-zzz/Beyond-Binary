@@ -8,6 +8,7 @@ import { FloatingScene } from '../components/FloatingScene'
 import { SkillUniverse } from '../components/SkillUniverse'
 import { StorytellingShowcase } from '../components/StorytellingShowcase'
 import { useMotionMode } from '../context/MotionContext'
+import { useAuth } from '../context/AuthContext'
 
 const STORY_BEATS = [
   {
@@ -108,6 +109,7 @@ function MagneticCTA({ to, href, onClick, children, className }) {
 
 export default function LandingFoundation() {
   const { mode, config } = useMotionMode()
+  const { isAuthenticated } = useAuth()
   const [activeStage, setActiveStage] = useState('credential')
   const heroRef = useRef(null)
   const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] })
@@ -223,9 +225,15 @@ export default function LandingFoundation() {
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Open Credential Verifier</span>
                 </Link>
-                <Link to="/auth" className="inline-flex items-center gap-1.5 px-3 py-2 font-data text-xs text-[var(--bb-cobalt-text)] hover:underline no-underline">
-                  <span>Sign In / Create Account</span>
-                </Link>
+                {isAuthenticated ? (
+                  <Link to="/learner" className="inline-flex items-center gap-1.5 px-3 py-2 font-data text-xs text-[var(--bb-emerald-ink)] hover:underline no-underline">
+                    <span>Open Learner Dashboard</span>
+                  </Link>
+                ) : (
+                  <Link to="/auth" className="inline-flex items-center gap-1.5 px-3 py-2 font-data text-xs text-[var(--bb-cobalt-text)] hover:underline no-underline">
+                    <span>Sign In / Create Account</span>
+                  </Link>
+                )}
               </div>
             </div>
 
