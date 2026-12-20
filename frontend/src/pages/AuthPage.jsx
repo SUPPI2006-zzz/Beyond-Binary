@@ -14,10 +14,17 @@ const ONBOARDING_STEPS = [
 ]
 
 const CAREER_ROLES = [
+  { id: 'STUDENT', title: 'Student', focus: 'Fundamentals, Projects, Guidance' },
+  { id: 'BEGINNER', title: 'Complete Beginner', focus: 'Start from scratch, zero experience' },
   { id: 'J01', title: 'Backend Developer', focus: 'Python, SQL, APIs' },
   { id: 'J02', title: 'Frontend Developer', focus: 'JavaScript, HTML/CSS, React' },
   { id: 'J03', title: 'Data Analyst', focus: 'SQL, Pandas, Visualization' },
   { id: 'J04', title: 'ML Engineer', focus: 'Python, Statistics, ML' },
+  { id: 'J05', title: 'Full Stack Developer', focus: 'Frontend, Backend, Databases' },
+  { id: 'J06', title: 'Cloud / DevOps Engineer', focus: 'Linux, Docker, CI/CD' },
+  { id: 'J07', title: 'Cybersecurity Analyst', focus: 'Networking, Security, Auditing' },
+  { id: 'J08', title: 'UI/UX Designer', focus: 'Wireframing, Usability, Design' },
+  { id: 'UNDECIDED', title: "Not Sure Yet — Guide Me", focus: 'AI Career Discovery paths' },
 ]
 
 export default function AuthPage() {
@@ -136,7 +143,12 @@ export default function AuthPage() {
       }
       setStatus('idle')
     } catch (err) {
-      setError(err.message)
+      const fields = err?.payload?.error?.fields
+      if (fields && typeof fields === 'object') {
+        setError(Object.values(fields).join(' '))
+      } else {
+        setError(err.message)
+      }
       setStatus('error')
     }
   }
@@ -336,8 +348,31 @@ export default function AuthPage() {
             <div className="flex justify-end pt-2">
               <button
                 type="button"
-                onClick={() => setStep(2)}
-                className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-cobalt)] px-4 py-2 text-xs font-medium text-white cursor-pointer"
+                onClick={() => {
+                  setError(null)
+                  if (!fullName.trim()) {
+                    setError('Please enter your full name.')
+                    return
+                  }
+                  if (!email.trim() || !email.includes('@')) {
+                    setError('Please enter a valid email address.')
+                    return
+                  }
+                  if (password.length < 12) {
+                    setError('Password must be at least 12 characters.')
+                    return
+                  }
+                  if (!confirm) {
+                    setError('Please confirm your password before continuing.')
+                    return
+                  }
+                  if (password !== confirm) {
+                    setError('Passwords do not match.')
+                    return
+                  }
+                  setStep(2)
+                }}
+                className="bb-button-ripple inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--bb-cobalt)] px-4 py-2 text-xs font-medium text-[var(--bb-cobalt-ink)] cursor-pointer"
               >
                 <span>Next: Role & Goals</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
