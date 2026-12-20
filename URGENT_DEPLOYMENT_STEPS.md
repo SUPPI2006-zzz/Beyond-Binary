@@ -10,50 +10,16 @@
 
 ## 🚀 IMMEDIATE ACTION REQUIRED
 
-### Step 1: Configure Netlify (Frontend) - 2 minutes
+### Configure Vercel
 
-1. **Go to**: https://app.netlify.com/
-2. **Navigate to**: Your site → Site settings → Environment variables
-3. **Add variable**:
-   ```
-   Key: VITE_NEON_AUTH_URL
-   Value: https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth
-   ```
-4. **Save**
-5. **Trigger redeploy**:
-   - Go to: Deploys tab
-   - Click: "Trigger deploy"
-   - Select: "Clear cache and deploy site"
-6. **Wait 2-3 minutes** for build to complete
+Import the repository root into Vercel. Set the Production variables in the project settings, then deploy. See [the deployment guide](docs/DEPLOYMENT_GUIDE.md).
 
----
+Set VITE_NEON_AUTH_URL, NEON_AUTH_BASE_URL and NEON_AUTH_JWKS_URL using your Neon Auth endpoint and JWKS URL. Redeploy after saving.
 
-### Step 2: Configure Render/Railway (Backend) - 2 minutes
-
-#### If Using Render:
-1. **Go to**: https://dashboard.render.com/
-2. **Select**: Your backend service
-3. **Navigate to**: Environment tab
-4. **Add variables**:
-   ```
-   NEON_AUTH_BASE_URL = https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth
-   NEON_AUTH_JWKS_URL = https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/.well-known/jwks.json
-   ```
-5. **Save changes** (auto-redeploys)
-
-#### If Using Railway:
-1. **Go to**: https://railway.app/
-2. **Select**: Your backend service
-3. **Navigate to**: Variables tab
-4. **Add variables** (same as above)
-5. **Redeploy** if needed
-
----
-
-### Step 3: Verify Deployment - 5 minutes
+### Verify Deployment - 5 minutes
 
 #### Frontend Check:
-1. **Visit**: `https://your-site.netlify.app/auth`
+1. **Visit**: `https://your-project.vercel.app/auth`
 2. **Verify**:
    - ✅ Header shows: "Authentication · Neon Better Auth"
    - ✅ Badge shows: "Neon Auth Live" (green)
@@ -62,10 +28,10 @@
 #### Backend Check:
 ```bash
 # Test health endpoint
-curl https://your-backend.onrender.com/api/health
+curl https://your-project.vercel.app/api/health
 
 # Test credential verification (public endpoint)
-curl https://your-backend.onrender.com/api/verify/CRED-83572d87e1127850
+curl https://your-project.vercel.app/api/verify/CRED-83572d87e1127850
 
 # Should return:
 # {"data": {"valid": true, "status": "valid_and_active", ...}}
@@ -82,14 +48,14 @@ curl https://your-backend.onrender.com/api/verify/CRED-83572d87e1127850
 
 ## ✅ Expected Results After Deployment
 
-### Frontend (Netlify)
+### Frontend (Vercel)
 - ✅ "Neon Better Auth" branding
 - ✅ "Neon Auth Live" status badge
 - ✅ Registration using Neon Auth SDK
 - ✅ Login using Neon Auth SDK
 - ✅ No Supabase references
 
-### Backend (Render/Railway)
+### Backend (Vercel)
 - ✅ JWT validation via Neon JWKS
 - ✅ RS256/ES256 algorithm support
 - ✅ Protected endpoints require valid token
@@ -101,19 +67,19 @@ curl https://your-backend.onrender.com/api/verify/CRED-83572d87e1127850
 ## 🔍 Troubleshooting
 
 ### Issue: Still shows "Supabase Auth"
-**Cause**: Netlify hasn't redeployed with new code or env var not set  
+**Cause**: Vercel hasn't redeployed with new code or env var not set
 **Fix**:
-1. Check environment variable is set in Netlify
+1. Check environment variable is set in Vercel
 2. Clear cache and redeploy
 3. Hard refresh browser (Ctrl+Shift+R)
 
 ### Issue: "Live authentication is not configured"
 **Cause**: Frontend `VITE_NEON_AUTH_URL` not set  
-**Fix**: Add environment variable in Netlify and redeploy
+**Fix**: Add environment variable in Vercel and redeploy
 
 ### Issue: "Authentication provider is not configured"
 **Cause**: Backend `NEON_AUTH_JWKS_URL` not set  
-**Fix**: Add environment variables in Render/Railway
+**Fix**: Add environment variables in Vercel
 
 ### Issue: "Invalid authentication token"
 **Cause**: JWT from Neon Auth not being validated  
@@ -134,10 +100,8 @@ curl https://your-backend.onrender.com/api/verify/CRED-83572d87e1127850
 ## 📊 Deployment Checklist
 
 - [x] Code committed to GitHub (3cbc49f)
-- [ ] Netlify environment variable set
-- [ ] Netlify redeployed
-- [ ] Render/Railway environment variables set
-- [ ] Render/Railway redeployed
+- [ ] Vercel environment variables set
+- [ ] Vercel redeployed
 - [ ] Frontend shows "Neon Better Auth"
 - [ ] No Supabase branding visible
 - [ ] Test registration works
@@ -151,7 +115,7 @@ curl https://your-backend.onrender.com/api/verify/CRED-83572d87e1127850
 
 If Neon Auth causes issues:
 
-1. **Remove** Neon Auth environment variables from Netlify
+1. **Remove** Neon Auth environment variables from Vercel
 2. **Add back** Supabase Auth variables (if you have them)
 3. **Redeploy** both services
 4. Code automatically falls back to Supabase Auth
@@ -179,8 +143,8 @@ No code changes needed - middleware auto-detects provider.
 ## ⏱️ Timeline
 
 - **Code changes**: ✅ COMPLETE (pushed 3cbc49f)
-- **Netlify config**: ⏳ 2 minutes
-- **Render config**: ⏳ 2 minutes  
+- **Vercel config**: ⏳ 2 minutes
+- **Backend config**: ⏳ 2 minutes
 - **Deployment**: ⏳ 5 minutes
 - **Verification**: ⏳ 5 minutes
 
@@ -205,4 +169,4 @@ After deployment, you should see:
 
 **STATUS**: 🚀 READY TO DEPLOY
 
-**NEXT STEP**: Configure Netlify environment variable (Step 1 above)
+**NEXT STEP**: Configure Vercel environment variable

@@ -130,8 +130,8 @@ if ($failed -eq 0) {
     Write-Host "`nNext steps:" -ForegroundColor Cyan
     Write-Host "  1. Commit changes: git add . && git commit -m 'Migrate to Neon Better Auth'" -ForegroundColor White
     Write-Host "  2. Push to GitHub: git push origin main" -ForegroundColor White
-    Write-Host "  3. Set Netlify env var: VITE_NEON_AUTH_URL" -ForegroundColor White
-    Write-Host "  4. Set Render env vars: NEON_AUTH_BASE_URL, NEON_AUTH_JWKS_URL" -ForegroundColor White
+    Write-Host "  3. Set Vercel env var: VITE_NEON_AUTH_URL" -ForegroundColor White
+    Write-Host "  4. Set Vercel env vars: NEON_AUTH_BASE_URL, NEON_AUTH_JWKS_URL" -ForegroundColor White
     Write-Host "  5. Redeploy both services" -ForegroundColor White
 } else {
     Write-Host "`n⚠️  Some tests failed - review above" -ForegroundColor Yellow

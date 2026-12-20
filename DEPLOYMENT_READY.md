@@ -108,8 +108,7 @@ npm run build
 ```
 
 ### 4. Deploy
-- Backend: Deploy to Render/Railway/Fly.io
-- Frontend: Deploy to Netlify/Vercel
+- Deploy the frontend and backend together using the root vercel.json.
 - Database: Already on Neon PostgreSQL
 
 ## API Endpoints Status

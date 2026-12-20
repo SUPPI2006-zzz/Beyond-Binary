@@ -1,4 +1,4 @@
-"""Production WSGI entrypoint for Gunicorn (Render) and Vercel."""
+"""Production WSGI entrypoint for Vercel."""
 import os
 from backend.app import create_app
 

@@ -54,12 +54,12 @@ All Supabase Auth references have been migrated to Neon Better Auth while mainta
 
 ## 📝 Environment Variables Required
 
-### Production Frontend (Netlify)
+### Production Frontend (Vercel)
 ```
 VITE_NEON_AUTH_URL=https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth
 ```
 
-### Production Backend (Render/Railway)
+### Production Backend (Vercel)
 ```
 NEON_AUTH_BASE_URL=https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth
 NEON_AUTH_JWKS_URL=https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/.well-known/jwks.json
@@ -81,37 +81,37 @@ git commit -m "URGENT: Complete Neon Better Auth migration - Remove Supabase bra
 git push origin main
 ```
 
-### Step 2: Configure Netlify Environment Variables
+### Step 2: Configure Vercel Environment Variables
 
-1. Go to **Netlify Dashboard** → Your site → **Site settings** → **Environment variables**
+1. Open the Vercel project settings and select Environment Variables.
 2. Add/Update:
    ```
    VITE_NEON_AUTH_URL = https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth
    ```
-3. **Trigger redeploy**: Deploys → Trigger deploy → Clear cache and deploy site
+3. Save the frontend settings.
 
-### Step 3: Configure Render/Railway Environment Variables
+### Step 3: Configure Vercel Environment Variables
 
-1. Go to your backend service dashboard
+1. Open the same Vercel project settings
 2. Add/Update environment variables:
    ```
    NEON_AUTH_BASE_URL = https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth
    NEON_AUTH_JWKS_URL = https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/.well-known/jwks.json
    ```
-3. Service will auto-redeploy or manually trigger redeploy
+3. Redeploy the project to apply the settings.
 
 ### Step 4: Verify Deployment
 
 **Check Frontend:**
 ```
-Visit: https://your-site.netlify.app/auth
+Visit: https://your-project.vercel.app/auth
 Should show: "Authentication · Neon Better Auth"
 Badge should show: "Neon Auth Live"
 ```
 
 **Check Backend:**
 ```bash
-curl https://your-backend.onrender.com/api/health
+curl https://your-project.vercel.app/api/health
 # Should return 200 OK
 ```
 
@@ -193,7 +193,7 @@ After deployment, verify:
 
 If Neon Auth has issues:
 
-1. **Remove Neon Auth env vars** from Netlify/Render
+1. **Remove Neon Auth env vars** from Vercel
 2. **Add back Supabase Auth env vars**
 3. **Redeploy** both services
 4. **System falls back** to Supabase Auth automatically
@@ -228,4 +228,4 @@ No code changes needed - middleware auto-detects provider.
 ---
 
 **Migration completed**: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")  
-**Next action**: Deploy to Netlify and Render with updated environment variables
+**Next action**: Deploy to Vercel with updated environment variables

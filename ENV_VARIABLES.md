@@ -68,13 +68,13 @@ OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 **Backend**
 ```env
 BEYOND_BINARY_ENV=production|development
-APP_PUBLIC_URL=https://your-domain.netlify.app
-CORS_ORIGINS=https://your-domain.netlify.app,https://www.your-domain.netlify.app
+APP_PUBLIC_URL=https://your-project.vercel.app
+CORS_ORIGINS=https://your-project.vercel.app
 ```
 
 **Frontend**
 ```env
-# No VITE_API_URL needed - uses proxy via netlify.toml
+# Leave VITE_API_BASE_URL empty for same-origin routing.
 ```
 
 ---
@@ -137,8 +137,7 @@ RATELIMIT_STORAGE_URI=redis://redis-host:6379/0  # Production
 - [x] Update JWT verification logic
 
 ### Deployment
-- [ ] Set environment variables in Netlify
-- [ ] Set environment variables in Render/Railway
+- [ ] Set environment variables in Vercel
 - [ ] Test authentication flow
 - [ ] Verify JWT validation
 - [ ] Test role-based access control
@@ -184,11 +183,11 @@ curl -H "Authorization: Bearer <token>" http://localhost:5000/api/learners/L001/
 
 ### "Live Auth is not configured"
 **Cause**: Frontend `VITE_NEON_AUTH_URL` not set  
-**Fix**: Set in Netlify environment variables
+**Fix**: Set in Vercel environment variables
 
 ### "Authentication provider is not configured"
 **Cause**: Backend `NEON_AUTH_JWKS_URL` not set  
-**Fix**: Set in Render/Railway environment variables
+**Fix**: Set in Vercel environment variables
 
 ### "Invalid authentication token"
 **Cause**: JWT from Neon Auth not being validated correctly  
@@ -202,20 +201,20 @@ curl -H "Authorization: Bearer <token>" http://localhost:5000/api/learners/L001/
 
 ## 📝 Deployment Environment Variables
 
-### Netlify (Frontend)
+### Vercel (Frontend)
 ```
 VITE_NEON_AUTH_URL=https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth
 ```
 
-### Render/Railway (Backend)
+### Vercel (Backend)
 ```
 BEYOND_BINARY_ENV=production
 DATABASE_URL=postgresql://...
 NEON_AUTH_BASE_URL=https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth
 NEON_AUTH_JWKS_URL=https://ep-weathered-snow-bihyuyv4.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/.well-known/jwks.json
 GEMINI_API_KEY=AIzaSy...
-CORS_ORIGINS=https://your-site.netlify.app
-APP_PUBLIC_URL=https://your-site.netlify.app
+CORS_ORIGINS=https://your-project.vercel.app
+APP_PUBLIC_URL=https://your-project.vercel.app
 ISSUER_ADMIN_TOKEN=secure-random-token
 ```
 
