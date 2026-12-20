@@ -55,9 +55,12 @@ def create_app(url=None):
         "/api/skills",
         "/api/roles",
         "/api/resources",
-        "/api/verify/",
+        "/api/verify",  # Changed from "/api/verify/" to "/api/verify" to match both /api/verify (POST) and /api/verify/* (GET)
         "/api/jobs",
         "/api/analytics/skill-demand",
+    )
+    _PUBLIC_POST_PREFIXES = (
+        "/api/verify",  # Allow POST /api/verify for credential verification
     )
 
     @app.before_request
@@ -70,6 +73,8 @@ def create_app(url=None):
         if path in _PUBLIC_EXACT:
             return None
         if request.method == "GET" and any(path == p.rstrip("/") or path.startswith(p) for p in _PUBLIC_GET_PREFIXES):
+            return None
+        if request.method == "POST" and any(path == p.rstrip("/") or path.startswith(p) for p in _PUBLIC_POST_PREFIXES):
             return None
         # All other routes require a verified Bearer token in production
         if not path.startswith("/api/admin/") and path not in {"/api/auth/me", "/api/auth/session-event"}:

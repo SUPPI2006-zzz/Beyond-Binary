@@ -1,4 +1,34 @@
-# Beyond Binary
+# Beyond Binary - Skill Assessment & Digital Credentials Platform
+
+✅ **Status**: READY FOR DEPLOYMENT
+
+## Quick Start
+
+### Local Development
+
+```powershell
+# Start both backend and frontend
+.\start-local.ps1
+```
+
+Or manually:
+
+```powershell
+# Backend (Terminal 1)
+.venv\Scripts\python.exe -m flask --app backend.app:create_app() run --port=5000
+
+# Frontend (Terminal 2)
+cd frontend
+npm run dev
+```
+
+### Test Verification
+
+Visit: http://localhost:5173/verify/CRED-83572d87e1127850
+
+---
+
+## Beyond Binary
 
 CodeBharat 2026, team CB26-038. The first implementation milestone provides a Flask catalog, a portable relational schema and a transactional import of the official fictional PS3 dataset.
 
