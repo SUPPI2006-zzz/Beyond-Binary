@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, CheckCircle2, ArrowRight, ArrowLeft, GraduationCap, Briefcase } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { isNeonAuthConfigured, neonAuthClient } from '../lib/neonAuth'
+import { useAuth } from '../context/AuthContext'
 import { apiRequest } from '../services/api'
 import { SplitMark } from '../components/SplitMark'
 import { ProgressButton, PillIndicator } from '../components/MotionPrimitives'
@@ -30,6 +31,7 @@ const CAREER_ROLES = [
 
 export default function AuthPage() {
   const [searchParams] = useSearchParams()
+  const { refreshSession } = useAuth()
   const initialTab = searchParams.get('tab') === 'register' ? 'register' : 'login'
 
   const [tab, setTab] = useState(initialTab) // 'login' | 'register' | 'forgot'
@@ -107,6 +109,7 @@ export default function AuthPage() {
             name: fullName.trim(),
           })
           if (res?.error) throw new Error(res.error.message || 'Neon Auth registration failed.')
+          await refreshSession()
           setMessage('Account created with Neon Auth! You are now signed in.')
           setStatus('idle')
           return
@@ -140,6 +143,7 @@ export default function AuthPage() {
             password,
           })
           if (res?.error) throw new Error(res.error.message || 'Invalid email or password.')
+          await refreshSession()
           setMessage('Signed in successfully with Neon Auth.')
           setStatus('idle')
           return
