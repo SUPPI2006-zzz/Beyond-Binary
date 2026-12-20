@@ -28,7 +28,15 @@ SCHEMA_VERSION = "bb-cred-v1.0"
 
 
 def public_verification_url(credential_id: str) -> str:
-    base = os.environ.get("APP_PUBLIC_URL", "http://localhost:5173").rstrip("/")
+    explicit = os.environ.get("APP_PUBLIC_URL", "").strip()
+    if explicit:
+        base = explicit.rstrip("/")
+    elif os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "").strip():
+        base = f"https://{os.environ['VERCEL_PROJECT_PRODUCTION_URL'].strip().rstrip('/')}"
+    elif os.environ.get("VERCEL_URL", "").strip():
+        base = f"https://{os.environ['VERCEL_URL'].strip().rstrip('/')}"
+    else:
+        base = "http://localhost:5173"
     return f"{base}/verify/{credential_id}"
 
 

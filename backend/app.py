@@ -21,7 +21,13 @@ def create_app(url=None):
     engine = connect(url or database_url())
     metadata.create_all(engine)
     app.extensions["database"] = engine
-    origins = {v.strip() for v in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if v.strip() and v.strip() != "*"}
+    env_mode = os.getenv("BEYOND_BINARY_ENV", "development").strip().lower()
+    default_cors = "" if env_mode == "production" else "http://localhost:5173,http://127.0.0.1:5173"
+    origins = {
+        v.strip().rstrip("/")
+        for v in os.getenv("CORS_ORIGINS", default_cors).split(",")
+        if v.strip() and v.strip() != "*"
+    }
     limiter = Limiter(get_remote_address, app=app, default_limits=["120 per minute"],
                       storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"), headers_enabled=True)
     limiter.limit("30 per minute")(resumes_api)

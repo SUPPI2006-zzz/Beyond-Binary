@@ -1,4 +1,7 @@
-const BASE = '/api'
+const _rawApiBase = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '')
+const BASE = _rawApiBase
+  ? (_rawApiBase.endsWith('/api') ? _rawApiBase : `${_rawApiBase}/api`)
+  : '/api'
 let _authToken = null
 
 export function setAuthToken(token) {
