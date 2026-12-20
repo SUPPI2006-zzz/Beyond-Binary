@@ -74,7 +74,10 @@ export function SkillUniverse() {
   const [selected, setSelected] = useState(null)
   const [viewMode, setViewMode] = useState(mode === 'lite' ? 'list' : '3d')
   const [paused, setPaused] = useState(false)
+  const [speed, setSpeed] = useState(1)
   const [autoRotate, setAutoRotate] = useState(true)
+  const [showOrbits, setShowOrbits] = useState(false)
+  const [showLabels, setShowLabels] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [resetSignal, setResetSignal] = useState(0)
   const [zoomSignal, setZoomSignal] = useState(null)
@@ -236,6 +239,38 @@ export function SkillUniverse() {
               </button>
               <button
                 type="button"
+                onClick={() => setSpeed((s) => (s === 1 ? 2 : s === 2 ? 0.5 : 1))}
+                aria-label="Cycle simulation speed"
+                className="rounded-[8px] border border-[var(--bb-border)] bg-[var(--bb-surface)] px-2.5 py-2 font-data text-[11px] text-[var(--bb-ink)] hover:border-[var(--bb-cobalt)] cursor-pointer"
+              >
+                {speed}×
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowOrbits((o) => !o)}
+                aria-label="Toggle orbital paths"
+                className={`rounded-[8px] border px-2.5 py-2 font-data text-[11px] cursor-pointer ${
+                  showOrbits
+                    ? 'border-[var(--bb-cobalt)] bg-[var(--bb-cobalt)] text-white'
+                    : 'border-[var(--bb-border)] bg-[var(--bb-surface)] text-[var(--bb-ink)]'
+                }`}
+              >
+                Orbits
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLabels((l) => !l)}
+                aria-label="Toggle skill labels"
+                className={`rounded-[8px] border px-2.5 py-2 font-data text-[11px] cursor-pointer ${
+                  showLabels
+                    ? 'border-[var(--bb-cobalt)] bg-[var(--bb-cobalt)] text-white'
+                    : 'border-[var(--bb-border)] bg-[var(--bb-surface)] text-[var(--bb-ink)]'
+                }`}
+              >
+                Labels
+              </button>
+              <button
+                type="button"
                 onClick={() => setAutoRotate((r) => !r)}
                 aria-label="Toggle auto-rotate"
                 className={`rounded-[8px] border px-2.5 py-2 font-data text-[11px] inline-flex items-center gap-1 cursor-pointer ${
@@ -328,7 +363,7 @@ export function SkillUniverse() {
 
       {/* Main 3D Viewport + Side Inspector */}
       <div className={`grid grid-cols-1 lg:grid-cols-12 ${expanded ? 'flex-1 min-h-0' : ''}`}>
-        <div className={`lg:col-span-8 relative ${expanded ? 'min-h-[380px] h-full' : 'h-[430px] md:h-[500px]'}`}>
+        <div className={`lg:col-span-8 relative bg-[#04060D] ${expanded ? 'min-h-[420px] h-full' : 'h-[62vh] min-h-[500px] max-h-[720px]'}`}>
           {viewMode === '3d' ? (
             <WebGLErrorBoundary fallback={listFallback}>
               <Suspense
@@ -344,7 +379,10 @@ export function SkillUniverse() {
                   onSelectNode={(n) => setSelected(n)}
                   onSelectCore={() => setSelected('CORE')}
                   paused={paused}
+                  speed={speed}
                   autoRotate={autoRotate}
+                  showOrbits={showOrbits}
+                  showLabels={showLabels}
                   resetSignal={resetSignal}
                   zoomSignal={zoomSignal}
                   isDark={isDark}
