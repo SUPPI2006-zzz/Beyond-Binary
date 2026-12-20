@@ -6,3 +6,8 @@
 - **Verification**:
   - Restarted Flask cleanly on `127.0.0.1:5000`; `POST /api/chat/sessions` returns `201` (`CHAT-*`) and `POST /api/chat/sessions/<id>/message` returns `200` with grounded RAG citations (`lexical_tfidf_fallback` / `grounded_retrieval_fallback`).
   - Added Playwright regression check covering floating mascot chat submission `"what skills must i learn"`.
+
+## 2026-12-20 — Phase 9.3B Live Neon PostgreSQL Integration
+- **Bug Fixed**: `backend/config.py` did not load `backend/.env` automatically when running standalone scripts or Flask without an external dotenv wrapper. Added a minimal stdlib loader `_load_dotenv_if_present()` that never overrides existing process env vars or logs values.
+- **Neon Setup**: Created `database/neon_setup.sql`, `database/verify_neon_schema.sql`, `backend/scripts/setup_neon.py`, and `backend/scripts/verify_neon.py`.
+- **Live Results (`neondb`, PostgreSQL 18.7)**: 50/50 tables created, 69 FKs, 151 indexes, organizer kit + 6 orgs / 6 recruiters / 12 jobs + 122 RAG docs/chunks imported cleanly. Second RAG reindex confirmed 0 added / 122 skipped unchanged. Live `/api/skills` and `/api/chat/sessions` verified end-to-end against Neon.
