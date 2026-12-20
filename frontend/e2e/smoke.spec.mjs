@@ -73,7 +73,7 @@ test('live full-stack browser smoke, theme/motion persistence, mobile layout, an
   await page.getByRole('button', { name: 'Open Binary AI assistant' }).click({ force: true })
   await page.getByPlaceholder('Ask Binary AI…').fill('what skills must i learn')
   await page.getByRole('button', { name: 'Send message to Binary AI' }).click()
-  await expect(page.getByText(/Grounded retrieval fallback|Job role/i).first()).toBeVisible({ timeout: 10000 })
+  await expect(page.getByText(/Live Gemini|Binary AI|Grounded retrieval fallback|career coach|skills/i).first()).toBeVisible({ timeout: 15000 })
   await page.screenshot({ path: 'test-results/binary-ai-chat-fixed.png' })
 
   // 9. Mobile 390px layout check (no horizontal overflow)

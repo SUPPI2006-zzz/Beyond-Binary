@@ -54,7 +54,7 @@ export function BrandIntro() {
     <div
       ref={overlayRef}
       aria-label="Beyond Binary brand introduction"
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0B0B0B] text-[#E8EDF5]"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0F172A] text-[#F8FAFC]"
     >
       <div className="relative flex items-center justify-center">
         {/* Orbital energy ring */}
@@ -65,17 +65,17 @@ export function BrandIntro() {
           className="bb-intro-ring"
           aria-hidden="true"
         >
-          <circle cx="58" cy="58" r="50" fill="none" stroke="#0047FF" strokeWidth="1.5" strokeDasharray="10 8" />
-          <circle cx="58" cy="58" r="42" fill="none" stroke="#CCFF00" strokeWidth="1" strokeOpacity="0.55" />
+          <circle cx="58" cy="58" r="50" fill="none" stroke="#818CF8" strokeWidth="1.5" strokeDasharray="10 8" />
+          <circle cx="58" cy="58" r="42" fill="none" stroke="#2DD4BF" strokeWidth="1" strokeOpacity="0.65" />
           {/* Two halves of SplitMark logo converging */}
-          <path className="bb-intro-left" d="M58 34 A 24 24 0 0 0 58 82 Z" fill="#0047FF" />
-          <path className="bb-intro-right" d="M58 34 A 24 24 0 0 1 58 82 Z" fill="#CCFF00" />
-          <line x1="58" y1="30" x2="58" y2="86" stroke="#0B0B0B" strokeWidth="2.5" />
+          <path className="bb-intro-left" d="M58 34 A 24 24 0 0 0 58 82 Z" fill="#818CF8" />
+          <path className="bb-intro-right" d="M58 34 A 24 24 0 0 1 58 82 Z" fill="#2DD4BF" />
+          <line x1="58" y1="30" x2="58" y2="86" stroke="#0F172A" strokeWidth="2.5" />
         </svg>
       </div>
 
-      <div className="bb-intro-word mt-4 font-mono text-sm font-semibold uppercase tracking-[0.16em] text-[#E8EDF5]">
-        Beyond <span className="text-[#CCFF00]">Binary</span>
+      <div className="bb-intro-word mt-4 font-mono text-sm font-semibold uppercase tracking-[0.16em] text-[#F8FAFC]">
+        Beyond <span className="text-[#2DD4BF]">Binary</span>
       </div>
 
       <button

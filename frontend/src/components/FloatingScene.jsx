@@ -31,11 +31,11 @@ export function FloatingScene() {
           className="h-full w-full rounded-[12px] border border-white/25"
           style={{
             background: isDark
-              ? 'linear-gradient(135deg, #38D9FF 0%, #0047FF 52%, #0B1228 100%)'
-              : 'linear-gradient(135deg, #5C9DFF 0%, #0047FF 62%, #002380 100%)',
+              ? 'linear-gradient(135deg, #2DD4BF 0%, #818CF8 55%, #1E293B 100%)'
+              : 'linear-gradient(135deg, #818CF8 0%, #4F46E5 55%, #0F766E 100%)',
             boxShadow: isDark
-              ? '0 22px 42px rgba(0, 71, 255, 0.36), inset 0 1px 0 rgba(255,255,255,0.45)'
-              : '0 16px 32px rgba(0, 71, 255, 0.22), inset 0 1px 0 rgba(255,255,255,0.65)',
+              ? '0 22px 42px rgba(129, 140, 248, 0.28), inset 0 1px 0 rgba(255,255,255,0.4)'
+              : '0 16px 32px rgba(79, 70, 229, 0.22), inset 0 1px 0 rgba(255,255,255,0.6)',
           }}
         />
       </div>
@@ -47,7 +47,7 @@ export function FloatingScene() {
       >
         <div
           className="h-full w-full rounded-full border-2"
-          style={{ borderColor: isDark ? 'rgba(204, 255, 0, 0.55)' : 'rgba(47, 99, 0, 0.42)' }}
+          style={{ borderColor: isDark ? 'rgba(45, 212, 191, 0.5)' : 'rgba(15, 118, 110, 0.35)' }}
         />
       </div>
 

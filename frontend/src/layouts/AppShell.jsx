@@ -22,6 +22,7 @@ import { SplitMark } from '../components/SplitMark'
 import { PillIndicator, OriginMenu } from '../components/MotionPrimitives'
 import { BinaryMascot } from '../components/BinaryMascot'
 import { BrandIntro } from '../components/BrandIntro'
+import { GlobalAnimatedBackground } from '../components/GlobalAnimatedBackground'
 import { SquashToggle } from '../components/InteractiveControls'
 
 const NAV_ITEMS = [
@@ -41,8 +42,9 @@ export function AppShell() {
   const location = useLocation()
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bb-bg)] text-[var(--bb-ink)]">
-      {/* Solid opaque top navigation bar (no frosted/liquid glass) */}
+    <div className="relative min-h-screen flex flex-col bg-[var(--bb-bg)] text-[var(--bb-ink)]">
+      <GlobalAnimatedBackground />
+      {/* Solid opaque top navigation bar */}
       <header className="sticky top-0 z-40 bb-solid-nav">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 md:px-8">
           <NavLink to="/" className="inline-flex items-center gap-2.5 text-[var(--bb-ink)] no-underline">
@@ -162,7 +164,7 @@ export function AppShell() {
       </main>
 
       {/* Solid footer */}
-      <footer className="hidden lg:block border-t border-[var(--bb-border)] bg-[var(--bb-bg)] py-4 px-8">
+      <footer className="relative z-10 hidden lg:block border-t border-[var(--bb-border)] bg-[var(--bb-surface)] py-4 px-8">
         <div className="mx-auto flex max-w-7xl items-center justify-between text-xs text-[var(--bb-ink-muted)]">
           <span className="font-editorial">Beyond Binary — Ability beyond credentials.</span>
           <span className="font-data">Team CB26-038 · CodeBharat 2026 · Motion: {mode} · Theme: {theme}</span>

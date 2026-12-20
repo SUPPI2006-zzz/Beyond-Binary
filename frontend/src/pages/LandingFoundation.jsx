@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useScroll, useTransform } from 'motion/react'
 import { ArrowRight, CheckCircle2, ChevronDown, Compass, Globe2, Layers, ShieldCheck } from 'lucide-react'
@@ -8,8 +8,6 @@ import { FloatingScene } from '../components/FloatingScene'
 import { SkillUniverse } from '../components/SkillUniverse'
 import { StorytellingShowcase } from '../components/StorytellingShowcase'
 import { useMotionMode } from '../context/MotionContext'
-
-const SilkCanvas = lazy(() => import('../components/SilkCanvas'))
 
 const STORY_BEATS = [
   {
@@ -125,12 +123,7 @@ export default function LandingFoundation() {
         ref={heroRef}
         className="relative flex min-h-[calc(100vh-4rem)] w-full flex-col items-center justify-center overflow-hidden px-4 py-16 text-center"
       >
-        {/* Layered Flowing Silk Ribbons (visible in Balanced & Immersive; static SVG in Lite) */}
-        <Suspense fallback={null}>
-          <SilkCanvas />
-        </Suspense>
-
-        {/* Asymmetric Floating 3D Geometric Objects */}
+        {/* Asymmetric Floating 3D Geometric Objects (silk ribbons run persistently via GlobalAnimatedBackground) */}
         <FloatingScene />
 
         {/* Centrally Aligned Hero Typography & CTAs */}
