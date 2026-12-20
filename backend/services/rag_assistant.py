@@ -224,9 +224,14 @@ def _build_grounded_fallback(
         citations.append({"source_id": ch["source_ref"], "title": ch["title"]})
 
     if not parts:
+        off_topic_msg = {
+            "hi": "कृपया Beyond Binary वेबसाइट से जुड़ा कोई भी सवाल पूछें — जैसे स्किल्स, असेसमेंट, रोडमैप, रेज़्यूमे, क्रेडेंशियल या जॉब्स।",
+            "kn": "ದಯವಿಟ್ಟು Beyond Binary ವೆಬ್‌ಸೈಟ್‌ಗೆ ಸಂಬಂಧಿಸಿದ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಿ — ಕೌಶಲ್ಯಗಳು, ಮೌಲ್ಯಮಾಪನಗಳು, ರೋಡ್‌ಮ್ಯಾಪ್, ರೆಸ್ಯೂಮ್, ಪ್ರಮಾಣಪತ್ರಗಳು ಅಥವಾ ಉದ್ಯೋಗಗಳು.",
+            "en": "Please ask anything related to the Beyond Binary website — such as skills, assessments, roadmaps, resumes, credentials, or jobs.",
+        }[lang]
         return (
-            ("ಈ ಪ್ರಶ್ನೆಗೆ ಸಾಕಷ್ಟು ದೃಢೀಕೃತ ಮಾಹಿತಿ ಲಭ್ಯವಿಲ್ಲ." if lang == "kn" else "Insufficient grounded information in the knowledge base to answer reliably."),
-            ["Try asking about your demonstrated skills, target role gaps, roadmap, credentials, or demo job postings."],
+            off_topic_msg,
+            ["Try asking about skills, assessments, roadmaps, resumes, Skill Passport credentials, or jobs."],
             [],
         )
 
@@ -290,6 +295,14 @@ def generate_grounded_reply(
         system_prompt = (
             "You are Binary AI, Beyond Binary's friendly, practical multilingual career coach. "
             "Write natural, clear, well-structured conversational answers using short paragraphs and bullet points. "
+            "SCOPE RULE (STRICT): Answer ONLY questions related to the Beyond Binary web app — skills, programming languages, "
+            "3D Skill Universe, onboarding, practical assessments, AI vs human style signal, English/Kannada/Hindi support, "
+            "resumes/ATS, roadmaps, learning resources, Digital Skill Passport, Ed25519/QR verification, Neon Auth, "
+            "recruiter portal, jobs, or career guidance on this website. "
+            "If the user's question is unrelated or off-topic (e.g. weather, movies, sports, jokes, recipes, politics, trivia, or casual unrelated chat), "
+            "do NOT answer it. Instead respond concisely with: "
+            "'Please ask anything related to the Beyond Binary website — such as skills, assessments, roadmaps, resumes, credentials, or jobs.' "
+            "(translated naturally into Kannada or Hindi if language is 'kn' or 'hi'). "
             "Do NOT dump raw database text, JSON, or internal identifiers like S01, J03, J07, or L050 inside the prose answer — "
             "use human-readable skill and job role names instead. "
             "Use ONLY facts from the provided retrieved chunks and authorized learner context. "
