@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from typing import Any
-from sqlalchemy import select
+import json
+from sqlalchemy import select, text
 from sqlalchemy.engine import Connection
 
 from backend.models import schema as db
@@ -120,7 +121,22 @@ def build_learner_rag_context(
     if learner is None or not learner["is_mock"]:
         return None
 
-    effective_role = role_id or learner["target_role"]
+    onboarding_prefs: dict[str, Any] | None = None
+    try:
+        pref_row = conn.execute(
+            text("SELECT payload_json FROM onboarding_preferences WHERE learner_id = :lid"),
+            {"lid": learner_id},
+        ).mappings().one_or_none()
+        if pref_row and pref_row.get("payload_json"):
+            onboarding_prefs = json.loads(pref_row["payload_json"])
+    except Exception:
+        onboarding_prefs = None
+
+    profile_id = (onboarding_prefs or {}).get("profile_id", "")
+    is_exploratory = profile_id in {"beginner", "complete_beginner", "school_student"} or (
+        (onboarding_prefs or {}).get("experience_level") == "none"
+    )
+    effective_role = role_id or (None if is_exploratory else learner["target_role"])
 
     demonstrated = [
         dict(r)
@@ -196,6 +212,7 @@ def build_learner_rag_context(
         "context_type": "authorized_learner_assessment_and_resume_summary",
         "learner_id": learner_id,
         "target_role_id": effective_role,
+        "onboarding_preferences": onboarding_prefs,
         "demonstrated_skills": demonstrated,
         "recent_progression": recent_progress,
         "role_requirements": role_reqs,

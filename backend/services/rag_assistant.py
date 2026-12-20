@@ -126,6 +126,13 @@ def _build_grounded_fallback(
                 citations.append({"source_id": f"learner:{learner_ctx['learner_id']}:gaps", "title": "Skill Gap Summary"})
             elif learner_ctx.get("target_role_id"):
                 parts.append("All listed requirements are currently satisfied or no gaps found.")
+            elif (learner_ctx.get("onboarding_preferences") or {}).get("profile_id") in {"beginner", "complete_beginner", "school_student"}:
+                parts.append(
+                    "ನೀವು ಆರಂಭಿಕ (Beginner) ಹಂತದಲ್ಲಿದ್ದೀರಿ. ಮೊದಲು ಮೂಲಭೂತ ಪ್ರೋಗ್ರಾಮಿಂಗ್, Git ಮತ್ತು SQL ಕೌಶಲ್ಯಗಳಿಂದ ಪ್ರಾರಂಭಿಸಿ."
+                    if lang == "kn"
+                    else "You're starting as a Beginner with no fixed target role yet. Start with core foundations (HTML/CSS, Python or JavaScript basics, Git, and problem-solving) before picking a specialization."
+                )
+                actions.append("Explore beginner paths and choose a goal in /onboarding.")
 
         if any(k in lowered for k in ("ats", "resume", "compatibility", "ರೆಸ್ಯೂಮ್")):
             if resume:
@@ -232,7 +239,9 @@ def generate_grounded_reply(
             "Do NOT dump raw database text, JSON, or internal identifiers like S01, J03, J07, or L050 inside the prose answer — "
             "use human-readable skill and job role names instead. "
             "Use ONLY facts from the provided retrieved chunks and authorized learner context. "
-            "If no target role is clear, ask the learner which role they are targeting. "
+            "ALWAYS prioritize authorized_learner_context.onboarding_preferences (such as profile_id 'beginner', goals, experience_level, and interest) "
+            "over any legacy demo role. If profile_id is 'beginner' or target_role_id is null, treat the learner as a beginner exploring options — "
+            "do NOT assume Business Analyst (trainee) or any specific job role; guide them with beginner-friendly foundational skills and ask what interests them. "
             "Distinguish unassessed skills from demonstrated weaknesses and resume claims from confirmed skills. "
             "Never invent scores, credentials, URLs, or jobs. Respond in the requested language ('en' English or 'kn' Kannada). "
             "Return strict JSON with keys: answer (string), citations (list of {source_id, title} using ONLY provided source IDs), suggested_actions (list of strings)."
