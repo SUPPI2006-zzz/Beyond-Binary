@@ -28,12 +28,26 @@ export default function OnboardingPage() {
   const [interest, setInterest] = useState('')
   const [recs, setRecs] = useState([])
   const [recLoading, setRecLoading] = useState(false)
+  const [recMethod, setRecMethod] = useState(null)
+  const [savedNotice, setSavedNotice] = useState(false)
   const [filterCat, setFilterCat] = useState('All')
   const [search, setSearch] = useState('')
 
   useEffect(() => {
     apiRequest('/onboarding/catalog')
       .then((res) => setCatalog(res.data))
+      .catch(() => {})
+    apiRequest('/onboarding/preferences/L050')
+      .then((res) => {
+        const d = res?.data
+        if (!d) return
+        if (d.profile_id) setProfileId(d.profile_id)
+        if (Array.isArray(d.goals) && d.goals.length) setGoals(d.goals)
+        if (d.experience_level) setExperience(d.experience_level)
+        if (d.language) setLanguage(d.language)
+        if (d.weekly_hours) setWeeklyHours(d.weekly_hours)
+        if (typeof d.interest === 'string') setInterest(d.interest)
+      })
       .catch(() => {})
   }, [])
 
@@ -43,12 +57,23 @@ export default function OnboardingPage() {
 
   const fetchRecommendations = async () => {
     setRecLoading(true)
+    setSavedNotice(false)
+    try {
+      await apiRequest('/onboarding/preferences/L050', {
+        method: 'PUT',
+        body: { profile_id: profileId, goals, experience_level: experience, language, weekly_hours: weeklyHours, interest },
+      })
+      setSavedNotice(true)
+    } catch {
+      // non-fatal for recommendation display
+    }
     try {
       const res = await apiRequest('/onboarding/recommend', {
         method: 'POST',
-        body: { profile_id: profileId, goals, experience_level: experience, interest },
+        body: { profile_id: profileId, goals, experience_level: experience, interest, language },
       })
       setRecs(res.data?.recommendations || [])
+      setRecMethod(res.data?.method || null)
     } catch {
       setRecs([])
     } finally {
@@ -178,6 +203,18 @@ export default function OnboardingPage() {
       {/* STEP 4: Recommendations + Searchable Career & Learning Path Catalog */}
       {step === 4 && (
         <div className="space-y-6">
+          <div className="flex flex-wrap items-center gap-2 font-data text-[11px]">
+            {savedNotice && (
+              <span className="rounded-[6px] border border-[var(--bb-emerald)] px-2.5 py-1 text-[var(--bb-emerald-ink)]">
+                ✓ Preferences saved to Neon PostgreSQL
+              </span>
+            )}
+            {recMethod && (
+              <span className="rounded-[6px] border border-[var(--bb-border-strong)] px-2.5 py-1 text-[var(--bb-ink-muted)]">
+                Source: {recMethod === 'live_gemini_career_discovery' ? 'Live Gemini AI' : 'Deterministic Fallback'}
+              </span>
+            )}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {recLoading ? (
               <div className="font-data text-xs text-[var(--bb-ink-muted)]">Computing personalized paths…</div>

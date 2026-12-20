@@ -17,3 +17,8 @@
 - **Live OpenAI API**: Key present, but live calls to `gpt-4o-mini` and `text-embedding-3-small` returned **`429 credit_balance_exhausted`** (insufficient quota — requires adding billing credits on OpenAI).
 - **Chatbot Upgrade**: Upgraded `backend/services/rag_assistant.py` system prompt to return natural, structured conversational responses without internal IDs (`S01`, `J07`, `L050`) in prose. Verified live English and Kannada responses (`generation_mode: live_llm_gemini`).
 - **Remaining**: Add OpenAI billing credits (if desired) to run the OpenAI 22-answer descriptive evaluation benchmark, and add a `--force` re-embed option to `rag_ingestion.py` so existing unchanged chunks receive `gemini-embedding-001` vectors.
+
+## 2026-12-20 — Phase 9.4C Onboarding Neon Persistence & Live Gemini Career Discovery
+- Added `GET /api/onboarding/preferences/<learner_id>` and `PUT /api/onboarding/preferences/<learner_id>` storing onboarding state in an additive `onboarding_preferences` table on live Neon PostgreSQL 18.7 (`PUT_PERSISTED=True`, `GET_PROFILE=college_student HOURS=8`).
+- Upgraded `POST /api/onboarding/recommend` to use live **`gemini-3.5-flash-lite`** (`REC_METHOD=live_gemini_career_discovery`) with automatic deterministic fallback.
+- Wired `OnboardingPage.jsx` to restore saved preferences on mount, persist preferences on submission, and display database-saved & AI-source indicators.

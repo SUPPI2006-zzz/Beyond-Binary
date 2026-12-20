@@ -1,14 +1,21 @@
-"""Intelligent learner onboarding catalog, curated roles, beginner paths & AI career discovery."""
+"""Intelligent learner onboarding catalog, Neon persistence, curated roles & AI career discovery."""
 from __future__ import annotations
 
+import json
+import os
+import re
+import urllib.request
+from datetime import datetime, timezone
 from typing import Any
 
 from flask import Blueprint, current_app, request
-from sqlalchemy import select
+from sqlalchemy import select, text
+from werkzeug.exceptions import BadRequest
 
 from backend.models import schema as db
 
 onboarding_api = Blueprint("onboarding", __name__, url_prefix="/api/onboarding")
+_LEARNER_RE = re.compile(r"^L[0-9]{3}$")
 
 LEARNER_PROFILES: list[dict[str, str]] = [
     {"id": "beginner", "label": "Complete Beginner", "description": "Starting fresh with zero prior coding or tech experience."},
@@ -79,43 +86,21 @@ CURATED_ROLES: list[dict[str, Any]] = [
 ]
 
 
-@onboarding_api.get("/catalog")
-def get_onboarding_catalog():
-    """Return learner profiles, goals, beginner paths, organizer roles, and curated roles."""
-    engine = current_app.extensions["database"]
-    with engine.connect() as conn:
-        organizer_roles = [
-            {"id": r["id"], "title": r["title"], "level": r["level"], "source": "organizer"}
-            for r in conn.execute(select(db.roles.c.id, db.roles.c.title, db.roles.c.level).order_by(db.roles.c.id)).mappings()
-        ]
-    return {
-        "data": {
-            "learner_profiles": LEARNER_PROFILES,
-            "learning_goals": LEARNING_GOALS,
-            "learning_paths": LEARNING_PATHS,
-            "organizer_roles": organizer_roles,
-            "curated_roles": [{**r, "source": "platform_curated"} for r in CURATED_ROLES],
-            "counts": {
-                "profiles": len(LEARNER_PROFILES),
-                "goals": len(LEARNING_GOALS),
-                "learning_paths": len(LEARNING_PATHS),
-                "organizer_roles": len(organizer_roles),
-                "curated_roles": len(CURATED_ROLES),
-                "total_roles": len(organizer_roles) + len(CURATED_ROLES),
-            },
-        }
-    }
+def _ensure_onboarding_table(conn) -> None:
+    conn.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS onboarding_preferences (
+                learner_id VARCHAR(64) PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                updated_at VARCHAR(64) NOT NULL
+            )
+            """
+        )
+    )
 
 
-@onboarding_api.post("/recommend")
-def recommend_paths():
-    """Deterministic career & learning-path discovery. Never treats interest as verified skill."""
-    payload = request.get_json(silent=True) or {}
-    profile = str(payload.get("profile_id", "beginner")).strip()
-    goals = {str(g).strip() for g in (payload.get("goals") or [])}
-    interest = str(payload.get("interest", "")).strip().lower()
-    experience = str(payload.get("experience_level", "none")).strip().lower()
-
+def _deterministic_recommendations(profile: str, goals: set[str], experience: str, interest: str) -> list[dict[str, Any]]:
     recs: list[dict[str, Any]] = []
     if profile in {"beginner", "school_student"} or experience == "none" or "learn_from_scratch" in goals:
         recs.append({
@@ -149,37 +134,170 @@ def recommend_paths():
             "reason": "Focuses directly on coding, debugging, and core problem solving for placements.",
             "next_url": "/assessment?skill_id=S01",
         })
-    if "guide_me" in goals or len(recs) < 3:
-        for fallback in [
-            {
-                "id": "PATH-11",
-                "title": "Career Discovery",
-                "type": "learning_path",
-                "reason": "Explore short beginner challenges across programming, web, and data without locking into one job.",
-                "next_url": "/assessment",
+    for fallback in [
+        {
+            "id": "PATH-11",
+            "title": "Career Discovery",
+            "type": "learning_path",
+            "reason": "Explore short beginner challenges across programming, web, and data without locking into one job.",
+            "next_url": "/assessment",
+        },
+        {
+            "id": "PATH-04",
+            "title": "Web Development Fundamentals",
+            "type": "learning_path",
+            "reason": "Fast visual feedback loop ideal for building your first practical projects.",
+            "next_url": "/roadmap?skill_id=S03",
+        },
+        {
+            "id": "PATH-07",
+            "title": "Data Analysis Foundations",
+            "type": "learning_path",
+            "reason": "Strong entry point for both technical and business-focused careers.",
+            "next_url": "/roadmap?skill_id=S05",
+        },
+    ]:
+        if all(r["id"] != fallback["id"] for r in recs) and len(recs) < 3:
+            recs.append(fallback)
+    return recs[:3]
+
+
+def _gemini_recommendations(profile: str, goals: list[str], experience: str, interest: str, language: str) -> list[dict[str, Any]] | None:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None
+    model = os.environ.get("GEMINI_GENERATION_MODEL", "gemini-3.5-flash-lite").strip()
+    prompt = (
+        "You are Beyond Binary's career coach. Recommend exactly 3 beginner-friendly starting paths or roles "
+        "using ONLY titles from the provided lists. Never award skills or scores. Return strict JSON: "
+        '{"recommendations":[{"id":"...","title":"...","type":"learning_path|career_path","reason":"...","next_url":"/assessment|/roadmap"}]}. '
+        f"Learner profile: {profile}, experience: {experience}, goals: {goals}, interests: {interest}, language: {language}. "
+        f"Available paths: {[p['title'] for p in LEARNING_PATHS]}. "
+        f"Available curated roles: {[r['title'] for r in CURATED_ROLES]}."
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    body = json.dumps({
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.25},
+    }).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            parsed = json.loads(resp.read().decode("utf-8"))
+            txt = parsed["candidates"][0]["content"]["parts"][0]["text"]
+            data = json.loads(txt)
+            items = data.get("recommendations")
+            if isinstance(items, list) and len(items) > 0:
+                cleaned = []
+                for idx, it in enumerate(items[:3]):
+                    cleaned.append({
+                        "id": str(it.get("id") or f"AI-{idx + 1}")[:24],
+                        "title": str(it.get("title") or "Career Discovery")[:120],
+                        "type": "career_path" if it.get("type") == "career_path" else "learning_path",
+                        "reason": str(it.get("reason") or "Recommended based on your goals and interests.")[:280],
+                        "next_url": "/roadmap" if "/roadmap" in str(it.get("next_url", "")) else "/assessment",
+                    })
+                return cleaned
+    except Exception:
+        return None
+    return None
+
+
+@onboarding_api.get("/catalog")
+def get_onboarding_catalog():
+    engine = current_app.extensions["database"]
+    with engine.connect() as conn:
+        organizer_roles = [
+            {"id": r["id"], "title": r["title"], "level": r["level"], "source": "organizer"}
+            for r in conn.execute(select(db.roles.c.id, db.roles.c.title, db.roles.c.level).order_by(db.roles.c.id)).mappings()
+        ]
+    return {
+        "data": {
+            "learner_profiles": LEARNER_PROFILES,
+            "learning_goals": LEARNING_GOALS,
+            "learning_paths": LEARNING_PATHS,
+            "organizer_roles": organizer_roles,
+            "curated_roles": [{**r, "source": "platform_curated"} for r in CURATED_ROLES],
+            "counts": {
+                "profiles": len(LEARNER_PROFILES),
+                "goals": len(LEARNING_GOALS),
+                "learning_paths": len(LEARNING_PATHS),
+                "organizer_roles": len(organizer_roles),
+                "curated_roles": len(CURATED_ROLES),
+                "total_roles": len(organizer_roles) + len(CURATED_ROLES),
             },
-            {
-                "id": "PATH-04",
-                "title": "Web Development Fundamentals",
-                "type": "learning_path",
-                "reason": "Fast visual feedback loop ideal for building your first practical projects.",
-                "next_url": "/roadmap?skill_id=S03",
-            },
-            {
-                "id": "PATH-07",
-                "title": "Data Analysis Foundations",
-                "type": "learning_path",
-                "reason": "Strong entry point for both technical and business-focused careers.",
-                "next_url": "/roadmap?skill_id=S05",
-            },
-        ]:
-            if all(r["id"] != fallback["id"] for r in recs) and len(recs) < 3:
-                recs.append(fallback)
+        }
+    }
+
+
+@onboarding_api.post("/recommend")
+def recommend_paths():
+    payload = request.get_json(silent=True) or {}
+    profile = str(payload.get("profile_id", "beginner")).strip()
+    goals_list = [str(g).strip() for g in (payload.get("goals") or [])]
+    interest = str(payload.get("interest", "")).strip()
+    experience = str(payload.get("experience_level", "none")).strip().lower()
+    language = "kn" if str(payload.get("language", "en")) == "kn" else "en"
+
+    ai_recs = _gemini_recommendations(profile, goals_list, experience, interest, language)
+    if ai_recs:
+        method = "live_gemini_career_discovery"
+        recs = ai_recs
+    else:
+        method = "deterministic_interest_discovery"
+        recs = _deterministic_recommendations(profile, set(goals_list), experience, interest.lower())
 
     return {
         "data": {
-            "recommendations": recs[:3],
-            "method": "deterministic_interest_discovery",
+            "recommendations": recs,
+            "method": method,
             "note": "Interest selections never award verified skills or proficiency levels.",
         }
     }
+
+
+@onboarding_api.get("/preferences/<learner_id>")
+def get_preferences(learner_id: str):
+    if not _LEARNER_RE.fullmatch(learner_id):
+        raise BadRequest("Invalid learner_id format.")
+    engine = current_app.extensions["database"]
+    with engine.begin() as conn:
+        _ensure_onboarding_table(conn)
+        row = conn.execute(
+            text("SELECT payload_json, updated_at FROM onboarding_preferences WHERE learner_id = :lid"),
+            {"lid": learner_id},
+        ).mappings().one_or_none()
+    if not row:
+        return {"data": None}
+    return {"data": {**json.loads(row["payload_json"]), "updated_at": row["updated_at"]}}
+
+
+@onboarding_api.put("/preferences/<learner_id>")
+def save_preferences(learner_id: str):
+    if not _LEARNER_RE.fullmatch(learner_id):
+        raise BadRequest("Invalid learner_id format.")
+    payload = request.get_json(silent=True) or {}
+    clean = {
+        "profile_id": str(payload.get("profile_id", "beginner"))[:40],
+        "goals": [str(g)[:40] for g in (payload.get("goals") or [])][:14],
+        "experience_level": str(payload.get("experience_level", "none"))[:30],
+        "language": "kn" if payload.get("language") == "kn" else "en",
+        "weekly_hours": max(1, min(40, int(payload.get("weekly_hours", 6)))),
+        "interest": str(payload.get("interest", ""))[:200],
+    }
+    now_iso = datetime.now(timezone.utc).isoformat()
+    engine = current_app.extensions["database"]
+    with engine.begin() as conn:
+        _ensure_onboarding_table(conn)
+        conn.execute(
+            text(
+                """
+                INSERT INTO onboarding_preferences (learner_id, payload_json, updated_at)
+                VALUES (:lid, :payload, :ts)
+                ON CONFLICT (learner_id) DO UPDATE
+                SET payload_json = EXCLUDED.payload_json, updated_at = EXCLUDED.updated_at
+                """
+            ),
+            {"lid": learner_id, "payload": json.dumps(clean), "ts": now_iso},
+        )
+    return {"data": {**clean, "learner_id": learner_id, "updated_at": now_iso, "persisted": True}}
