@@ -29,22 +29,28 @@ import { GlobalAnimatedBackground } from '../components/GlobalAnimatedBackground
 import { SquashToggle } from '../components/InteractiveControls'
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Home', short: 'Home', icon: Compass },
-  { to: '/learner', label: 'Learner', short: 'Learner', icon: LayoutDashboard },
-  { to: '/assessment', label: 'Assess', short: 'Assess', icon: ClipboardCheck },
-  { to: '/roadmap', label: 'Roadmap', short: 'Roadmap', icon: Map },
-  { to: '/passport', label: 'Passport', short: 'Passport', icon: ShieldCheck },
-  { to: '/recruiter', label: 'Recruiter', short: 'Recruit', icon: Briefcase },
-  { to: '/assistant', label: 'Assistant', short: 'RAG', icon: MessageSquare },
+  { to: '/', label: 'Home', short: 'Home', icon: Compass, roles: 'all' },
+  { to: '/learner', label: 'Learner', short: 'Learner', icon: LayoutDashboard, roles: 'learner' },
+  { to: '/assessment', label: 'Assess', short: 'Assess', icon: ClipboardCheck, roles: 'learner' },
+  { to: '/roadmap', label: 'Roadmap', short: 'Roadmap', icon: Map, roles: 'learner' },
+  { to: '/passport', label: 'Passport', short: 'Passport', icon: ShieldCheck, roles: 'learner' },
+  { to: '/recruiter', label: 'Recruiter', short: 'Recruit', icon: Briefcase, roles: 'recruiter' },
+  { to: '/assistant', label: 'Assistant', short: 'RAG', icon: MessageSquare, roles: 'all' },
 ]
 
 export function AppShell() {
   const { theme, toggleTheme } = useTheme()
   const { mode, setMode, config, prefersReduced } = useMotionMode()
-  const { isAuthenticated, user, signOut } = useAuth()
+  const { isAuthenticated, user, role, signOut } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const location = useLocation()
   const displayName = user?.name || user?.user_metadata?.full_name || (user?.email ? user.email.split('@')[0] : 'Account')
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (!isAuthenticated || !role || role === 'admin' || role === 'ceo') return true
+    if (item.roles === 'all') return true
+    return item.roles === role
+  })
+  const dashboardRoute = role === 'recruiter' ? '/recruiter' : '/learner'
 
   return (
     <div className="relative min-h-screen flex flex-col bg-[var(--bb-bg)] text-[var(--bb-ink)]">
@@ -59,7 +65,7 @@ export function AppShell() {
 
           {/* Clean desktop navigation rail without decorative numbering */}
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const active = item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
               return (
                 <NavLink
@@ -139,8 +145,8 @@ export function AppShell() {
             {isAuthenticated ? (
               <div className="flex items-center gap-1.5">
                 <NavLink
-                  to="/learner"
-                  title={user?.email || displayName}
+                  to={dashboardRoute}
+                  title={`${user?.email || displayName}${role ? ` (${role})` : ''}`}
                   className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--bb-emerald)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--bb-ink)] no-underline"
                 >
                   <UserCheck className="h-3.5 w-3.5 text-[var(--bb-emerald-ink)]" aria-hidden="true" />
@@ -201,9 +207,10 @@ export function AppShell() {
       {/* Solid opaque mobile bottom navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bb-nav-bg)] border-t border-[var(--bb-border)] grid grid-cols-5 px-1 py-1.5"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bb-nav-bg)] border-t border-[var(--bb-border)] grid px-1 py-1.5"
+        style={{ gridTemplateColumns: `repeat(${Math.min(visibleNavItems.length, 5)}, minmax(0, 1fr))` }}
       >
-        {NAV_ITEMS.slice(0, 5).map((item) => {
+        {visibleNavItems.slice(0, 5).map((item) => {
           const Icon = item.icon
           const active = item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
           return (
@@ -237,7 +244,7 @@ export function AppShell() {
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            {NAV_ITEMS.map((item) => (
+            {visibleNavItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

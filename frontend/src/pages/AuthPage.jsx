@@ -32,7 +32,7 @@ const CAREER_ROLES = [
 export default function AuthPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { applyNeonSession, refreshSession, isAuthenticated, user, signOut } = useAuth()
+  const { applyNeonSession, refreshSession, isAuthenticated, user, role, signOut } = useAuth()
   const initialTab = searchParams.get('tab') === 'register' ? 'register' : 'login'
 
   const [tab, setTab] = useState(initialTab) // 'login' | 'register' | 'forgot'
@@ -111,7 +111,7 @@ export default function AuthPage() {
           })
           if (res?.error) throw new Error(res.error.message || 'Neon Auth registration failed.')
           if (res?.data?.user) {
-            applyNeonSession(res.data)
+            applyNeonSession(res.data, accountType)
           }
           await refreshSession()
           setMessage('Account created with Neon Auth! Redirecting to your workspace...')
@@ -148,13 +148,15 @@ export default function AuthPage() {
             password,
           })
           if (res?.error) throw new Error(res.error.message || 'Invalid email or password.')
+          let resolvedRole = 'learner'
           if (res?.data?.user) {
-            applyNeonSession(res.data)
+            const applied = applyNeonSession(res.data)
+            resolvedRole = applied?.role || 'learner'
           }
           await refreshSession()
           setMessage('Signed in successfully with Neon Auth. Redirecting...')
           setStatus('idle')
-          navigate('/learner', { replace: true })
+          navigate(resolvedRole === 'recruiter' ? '/recruiter' : '/learner', { replace: true })
           return
         }
         if (!isSupabaseConfigured || !supabase) {
@@ -266,7 +268,7 @@ export default function AuthPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => navigate('/learner')}
+                  onClick={() => navigate(role === 'recruiter' ? '/recruiter' : '/learner')}
                   className="rounded-[4px] bg-[var(--bb-cobalt)] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
                 >
                   Open Dashboard

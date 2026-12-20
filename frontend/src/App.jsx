@@ -1,8 +1,8 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ThemeProvider } from './context/ThemeContext'
 import { MotionProvider } from './context/MotionContext'
-import { AuthProvider } from './context/AuthContext'
+import { AuthProvider, useAuth } from './context/AuthContext'
 import { AppShell } from './layouts/AppShell'
 
 const LandingFoundation = lazy(() => import('./pages/LandingFoundation'))
@@ -25,6 +25,14 @@ function PageFallback() {
   )
 }
 
+function RoleGuard({ allow, children }) {
+  const { isAuthenticated, role } = useAuth()
+  if (isAuthenticated && role && role !== 'admin' && role !== 'ceo' && role !== allow) {
+    return <Navigate to={role === 'recruiter' ? '/recruiter' : '/learner'} replace />
+  }
+  return children
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -35,13 +43,13 @@ export default function App() {
               <Routes>
                 <Route element={<AppShell />}>
                   <Route index element={<LandingFoundation />} />
-                  <Route path="/onboarding" element={<OnboardingPage />} />
-                  <Route path="/learner" element={<LearnerPage />} />
-                  <Route path="/assessment" element={<AssessmentPage />} />
-                  <Route path="/roadmap" element={<RoadmapPage />} />
-                  <Route path="/passport" element={<PassportPage />} />
+                  <Route path="/onboarding" element={<RoleGuard allow="learner"><OnboardingPage /></RoleGuard>} />
+                  <Route path="/learner" element={<RoleGuard allow="learner"><LearnerPage /></RoleGuard>} />
+                  <Route path="/assessment" element={<RoleGuard allow="learner"><AssessmentPage /></RoleGuard>} />
+                  <Route path="/roadmap" element={<RoleGuard allow="learner"><RoadmapPage /></RoleGuard>} />
+                  <Route path="/passport" element={<RoleGuard allow="learner"><PassportPage /></RoleGuard>} />
                   <Route path="/verify/:credentialId" element={<VerifyPage />} />
-                  <Route path="/recruiter" element={<RecruiterPage />} />
+                  <Route path="/recruiter" element={<RoleGuard allow="recruiter"><RecruiterPage /></RoleGuard>} />
                   <Route path="/assistant" element={<AssistantPage />} />
                   <Route path="/auth" element={<AuthPage />} />
                   <Route path="/admin" element={<AdminPage />} />
