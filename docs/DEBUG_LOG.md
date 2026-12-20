@@ -28,3 +28,8 @@
 - **Bug Fixed**: `GET /api/onboarding/catalog` referenced non-existent `db.roles.c.level`, causing `500 Internal Server Error`. Fixed to `db.roles.c.description` (verified live `200 OK`).
 - **AI Provider Switch**: Set `AI_PROVIDER=gemini` in `backend/.env` & `backend/.env.example`, and replaced deprecated `gemini-2.0-flash` in `backend/services/ai_evaluator.py` with `GEMINI_GENERATION_MODEL` defaulting to `gemini-3.5-flash-lite` (avoiding repeated calls to exhausted OpenAI quota).
 - **Tests**: Added `backend/tests/test_onboarding_security.py` — isolated suite now **`59 passed in 8.59s`**.
+
+## 2026-12-20 — Phase 9.6 Live Gemini 22-Answer Benchmark & 20 Fairness Probes
+- **Live Model**: `gemini-3.5-flash-lite` (against organizer rows in live Neon PostgreSQL 18.7).
+- **22 Sample Answers**: Exact **`54.55%`** (vs `13.64%` baseline), MAE **`0.636`** (vs `1.227`), Within-1 **`86.36%`** (vs `63.64%`), Over-scoring **`0.00%`**, Under-scoring **`45.45%`**, Avg latency **`1,559 ms`**, Failures **`0`**.
+- **20 Fairness Probes**: `PR01`–`PR05` all scored **`[1, 1, 1, 1]`** (`FAIRNESS_MAX_SPREAD=0`, `PROBE_FAILURES=0`).
