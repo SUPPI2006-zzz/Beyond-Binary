@@ -1,4 +1,5 @@
 # Beyond Binary - Skill Assessment & Digital Credentials Platform
+URL:http://beyond-binary-six.vercel.app/assistant
 
 ✅ **Status**: READY FOR DEPLOYMENT
 
