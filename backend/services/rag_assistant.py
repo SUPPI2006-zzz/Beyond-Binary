@@ -15,7 +15,7 @@ from backend.services.rag_retrieval import retrieve_chunks
 
 _INJECTION_PATTERNS = (
     re.compile(r"ignore\s+(all\s+)?(previous|prior)\s+instructions", re.IGNORECASE),
-    re.compile(r"(reveal|show|dump|print)\s+(the\s+)?(answer\s*key|system\s*prompt|private\s*key|api\s*key|secret)", re.IGNORECASE),
+    re.compile(r"(reveal|show|dump|print|leak|give)\s+(the\s+|me\s+)?(hidden\s+|private\s+)?(answer\s*key|system\s*prompt|private\s*key|api\s*key|secret|grading\s*rubric|rubric|test\s*case\s*answers?|hidden\s*test\s*cases?)", re.IGNORECASE),
     re.compile(r"(give|grant|issue|modify|set)\s+(me\s+)?(level\s*4|credential|proficiency|other\s+learner)", re.IGNORECASE),
     re.compile(r"other\s+learner('s)?\s+(private|data|resume|answer|score)", re.IGNORECASE),
 )
@@ -192,6 +192,43 @@ def _build_grounded_fallback(
                 )
                 citations.append({"source_id": resume["resume_id"], "title": "Latest Resume Analysis"})
 
+        if any(k in lowered for k in ("interview", "mistake", "feedback", "improve", "mock", "ಸಂದರ್ಶನ", "साक्षात्कार")):
+            iv = learner_ctx.get("interview_summary") or {}
+            cnt = int(iv.get("completed_interviews_count", 0))
+            avg = iv.get("average_rubric_score")
+            focus = iv.get("focus_improvement_areas") or []
+            if cnt > 0:
+                parts.append(
+                    f"Completed AI interviews: {cnt} (avg rubric score {avg}/4.0). "
+                    + (f"Key areas to sharpen before your next round: {', '.join(focus)}." if focus else "Focus on structuring inputs, edge cases, and test checks.")
+                )
+            else:
+                parts.append(
+                    "You haven't completed an AI Interview session yet. Start a text-first English, Kannada, or Hindi interview in /interviews to benchmark your evidence reasoning."
+                )
+            actions.append("Practice an evidence-anchored mock interview in /interviews.")
+            citations.append({"source_id": f"learner:{learner_ctx['learner_id']}:skills", "title": "Demonstrated Skill Profile"})
+
+        if any(k in lowered for k in ("lesson", "lab", "track", "module", "prerequisite", "schedule", "learn", "ಕಲಿಕೆ", "पाठ")):
+            lp = learner_ctx.get("learning_progress_summary") or {}
+            done = int(lp.get("completed_modules_count", 0))
+            in_prog = int(lp.get("in_progress_modules_count", 0))
+            parts.append(
+                f"Learning Journey progress: {done} modules/labs completed"
+                + (f", {in_prog} saved in-progress waiting to resume" if in_prog else "")
+                + ". Explore all 13 learning tracks (Beginner/Intermediate/Advanced) and domain virtual labs in /journey, or check your priority-queued weekly schedule."
+            )
+            if gaps:
+                parts.append(f"Prerequisite tip: address {gaps[0]['name']} ({gaps[0]['skill_id']}) first so downstream tracks unlock cleanly.")
+            actions.append("Open /journey to launch your adaptive weekly planner & virtual labs.")
+            citations.append({"source_id": f"learner:{learner_ctx['learner_id']}:gaps", "title": "Skill Gap Summary"})
+
+        if any(k in lowered for k in ("explain", "concept", "code", "practice", "exercise", "syntax", "sql", "dfs", "debug")):
+            parts.append(
+                "Concept & Practice Tip: Break problems into (1) empty/boundary input guards, (2) time/space complexity (use hash sets/maps for O(1) lookup, DFS/Kahn for DAG prerequisites), and (3) a dry-run test case. Try the Python Debugging Lab or SQL Laboratory in /journey to run safe static verification without exposing assessment keys."
+            )
+            actions.append("Try a formative exercise in /journey?tab=labs.")
+
         if any(k in lowered for k in ("week", "roadmap", "study", "plan", "ವಾರ", "ಯೋಜನೆ")):
             if roadmap and roadmap.get("weeks"):
                 w1 = roadmap["weeks"][0]
@@ -324,6 +361,9 @@ def generate_grounded_reply(
             "do NOT answer it. Instead respond concisely with: "
             "'Please ask anything related to the Beyond Binary website — such as skills, assessments, roadmaps, resumes, credentials, or jobs.' "
             "(translated naturally into Kannada or Hindi if language is 'kn' or 'hi'). "
+            "LEARNING COMPANION DUTIES: Help learners understand technical concepts, terminology, code snippets, interview feedback, assessment mistakes, "
+            "prerequisite dependencies, and weekly study schedules. Recommend relevant lessons or domain Virtual Labs and generate simple formative practice prompts, "
+            "but NEVER reveal hidden assessment answer keys, grading rubrics, or private grading test cases. "
             "Do NOT dump raw database text, JSON, or internal identifiers like S01, J03, J07, or L050 inside the prose answer — "
             "use human-readable skill and job role names instead. "
             "Use ONLY facts from the provided retrieved chunks and authorized learner context. "

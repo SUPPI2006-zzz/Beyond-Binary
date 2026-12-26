@@ -120,6 +120,10 @@ export const api = {
   // Multilingual AI Interviews
   startInterview: (body) => apiRequest('/interviews/start', { method: 'POST', body }),
   respondInterview: (sid, body) => apiRequest(`/interviews/${sid}/respond`, { method: 'POST', body }),
+  pauseInterview: (sid, body) => apiRequest(`/interviews/${sid}/pause`, { method: 'POST', body }),
+  resumeInterview: (sid, body) => apiRequest(`/interviews/${sid}/resume`, { method: 'POST', body }),
+  deleteInterview: (sid, learnerId) => apiRequest(`/interviews/${sid}?learner_id=${learnerId}`, { method: 'DELETE' }),
+  interviewHistory: (learnerId) => apiRequest(`/interviews/history/${learnerId}`),
   getInterview: (sid, learnerId) => apiRequest(`/interviews/${sid}?learner_id=${learnerId}`),
 
   // Integrity, Identity Checks & Appeals
@@ -134,10 +138,12 @@ export const api = {
 
   // Unified Learner Journey & Strictly Isolated Engagement
   journeyNextAction: (learnerId) => apiRequest(`/journey/${learnerId}/next-action`),
+  journeyPlanner: (learnerId, weeklyHours = 6) => apiRequest(`/journey/${learnerId}/planner?weekly_hours=${weeklyHours}`),
   journeyModules: (params = '') => apiRequest(`/journey/modules${params ? `?${params}` : ''}`),
   journeyProgress: (learnerId) => apiRequest(`/journey/${learnerId}/progress`),
   completeModule: (moduleId, body) => apiRequest(`/journey/modules/${moduleId}/complete`, { method: 'POST', body }),
   engagementProfile: (learnerId) => apiRequest(`/engagement/${learnerId}`),
+  updateEngagementPreferences: (learnerId, body) => apiRequest(`/engagement/${learnerId}/preferences`, { method: 'PUT', body }),
   engagementCheckin: (body) => apiRequest('/engagement/checkin', { method: 'POST', body }),
   engagementLeaderboard: () => apiRequest('/engagement/leaderboard'),
   communityPosts: () => apiRequest('/engagement/community'),

@@ -1,7 +1,7 @@
 # Beyond Binary 2.0 — Feature Gap Analysis & Codebase Audit
 
-**Audit Date**: 2026-12-26 (Updated after Phase 2 Intelligent Assessments & Integrity)  
-**Repository Baseline**: `e:\PROJECTS\HACKATHONS\IIIT HACKATHON` (80 SQLAlchemy tables in `backend/models/schema.py`, 17 Flask blueprints, 17 React page components, 77 passing backend pytest tests, 18 passing Vitest frontend tests, 3 passing Playwright E2E tests).
+**Audit Date**: 2026-12-26 (Updated after Phase 3 Intelligent Learning Ecosystem & Multilingual AI Interviews)  
+**Repository Baseline**: `e:\PROJECTS\HACKATHONS\IIIT HACKATHON` (80 SQLAlchemy tables in `backend/models/schema.py`, 17 Flask blueprints, 17 React page components, 83 passing backend pytest tests, 21 passing Vitest frontend tests across 7 files, 4 passing Playwright E2E tests).
 
 > **Classification Legend**
 > - **Fully implemented**: End-to-end persistence, backend API, permission/validation checks, UI, and passing automated tests exist in-process.
@@ -38,7 +38,7 @@
 
 ---
 
-## 3. Competitive Feature Audit (11 Modules — Post Phase 2)
+## 3. Competitive Feature Audit (11 Modules — Post Phase 3)
 
 | Module | Sub-Feature | Classification | Current Evidence & Gap Details |
 |---|---|---|---|
@@ -50,13 +50,13 @@
 | | 9 Real-World Domain Role Simulations | **Fully implemented (Phase 2)** | `SIM-SWDEV`, `SIM-DS`, `SIM-SEC`, `SIM-FIN`, `SIM-ELEC`, `SIM-HEALTH`, `SIM-LAW`, `SIM-UIUX`, `SIM-PM` in `challenge_bank.py`, selectable in `AssessmentPage.jsx`. |
 | | Technical coding playground (`python`, `sql`, `javascript`, `c`, `cpp`, `java`) | **Fully implemented** (Static AST/SQL/Lexical + Simulated Checks) / **Requires external integration** (Isolated Execution Container) | `coding_analyzer.py` + `AssessmentPage.jsx` provide syntax, complexity, SQL parameterization & simulated checks; untrusted host execution is blocked and honestly labeled. |
 | | Explainable weighted scoring & deterministic vs AI separation | **Fully implemented (Phase 2)** | `ai_evaluator.py` returns `grading_source`, `weighted_rubric`, `overall_score_pct`, `supporting_evidence`, `missing_evidence`, `improvement_recommendations`, and live LLM falls back cleanly without API keys. |
-| **3. Multilingual AI Interviews** | Text-first AI interviews (`en`, `kn`, `hi`) & voice/avatar fallback | **Fully implemented** / **Partially implemented** (History viewer) | History viewer scheduled for Phase 3. |
+| **3. Multilingual AI Interviews** | Text-first 8-type AI interviews (`en`, `kn`, `hi`), Hybrid RAG + Proof Graph anchors, pause/resume/delete, 5-dim reports, history & optional voice/avatar | **Fully implemented (Phase 3)** / **Requires external integration** (Browser Speech API availability) | `interviews.py`, `InterviewPage.jsx`: 8 interview types, configurable difficulty/turns, explicit `voice_consent_granted` + mute, pause/resume (`409` on paused respond), `DELETE`, history trend/repeated-mistakes comparison. |
 | **4. Integrity, Identity & Appeals** | Consent-based integrity (`focus_loss`, `tab_switch`, `retention_days`), human review & appeals | **Fully implemented (Phase 2)** / **Requires external integration** (SSO/Gov ID) | Opt-in consent hook in `AssessmentPage.jsx`, non-punitive guarantee, appeals tracking; institutional SSO / Gov ID remains an external/simulated integration. |
-| **5. Unified Learner Journey** | Priority Queue next-actions, labs, playgrounds, checkpoints & targeted reassessments | **Fully implemented** (Starter 6 modules + Phase 1 Claim PQ) / **Partially implemented** (Full 13-path catalog) | Expanding labs across all 13 `LEARNING_PATHS` scheduled for Phase 3. |
+| **5. Unified Learner Journey** | Priority Queue next-actions, all 13 `LEARNING_PATHS` (`PATH-01`..`PATH-13`), 9+ domain Virtual Labs, Adaptive Weekly Planner, spaced revision & checkpoints | **Fully implemented (Phase 3)** | `learning_catalog.py`, `journey.py`, `JourneyHubPage.jsx`: 30 distinct Beginner/Intermediate/Advanced modules, static AST/SQL & simulated domain labs (no host execution), draft/reset/retry, TF-IDF search, min-heap + greedy planner, and Binary AI companion expansion (`rag_assistant.py`). |
 | **6. Digital Skill Passports** | Signed credential history, expiry, revocation, QR, public sharing | **Fully implemented** | Printable HTML dossier scheduled for Phase 4. |
 | **7. Advanced Recruitment** | Blind ranking, NL query, pools, pipelines, scorecards, offers, rejection feedback | **Fully implemented** (Backend RBAC + Recruiter UI) / **Partially implemented** (Learner Inbox & extended forms) | Scheduled for Phase 5. |
 | **8. Placement Officer Dashboard** | Consent-gated cohort records, readiness analytics, heatmap, drives, nominations | **Fully implemented** (RBAC + Consent Guard) / **Partially implemented** (CSV Export) | Scheduled for Phase 5. |
-| **9. Engagement Features** | Opt-in posts, streaks, XP, leagues, leaderboard (strictly isolated from evidence) | **Fully implemented** | Enforced & regression tested. |
+| **9. Engagement Features** | Opt-in posts, streaks, XP, leagues, badges, weekly challenges & social opt-out toggle (strictly isolated from evidence) | **Fully implemented (Phase 3)** | `GET/PUT /api/engagement/<id>/preferences` disables leaderboard/public feed cleanly; XP/badges never alter skills or hiring. |
 | **10. PWA, Mobile & Offline** | Manifest, Service Worker, Low-Bandwidth mode, queued drafts | **Partially implemented** (Auto-sync on reconnect) / **Requires external integration** (Android TWA `.aab`) | Scheduled for Phase 6. |
 | **11. Admin, Privacy, Notifications, Monitoring & CI/CD** | Audit logs, MFA `aal2`, owner-scoped notifications/privacy export, hardened CI | **Fully implemented** | Hardened in Phase 0. |
 

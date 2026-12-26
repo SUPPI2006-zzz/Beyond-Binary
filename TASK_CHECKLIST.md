@@ -1,6 +1,6 @@
 # Beyond Binary 2.0 — Task Checklist
 
-> **Execution Rule**: Phases 0, 1, and 2 are complete and verified. Phases 3–8 remain pending explicit user approval.
+> **Execution Rule**: Phases 0, 1, 2, and 3 are complete and verified. Phases 4–8 remain pending explicit user approval.
 
 ## Phase 0: Critical Security Remediation & Bug Fixes (Pre-Feature Gate) — COMPLETE
 - [x] **SEC-01**: Enforced `g.auth_user`, fail-closed auth gate, explicit public endpoints, and owner/org/role checks in `backend/app.py` and `backend/middleware/auth.py`.
@@ -36,10 +36,13 @@
 - [x] Added explicit consent focus telemetry (`focus_loss`), 90-day configurable retention, non-punitive guarantees, accessibility quick bar, integrated coding playground, and attempt history in `backend/routes/integrity.py` and `frontend/src/pages/AssessmentPage.jsx`.
 - [x] Added `backend/tests/test_phase2_assessments_integrity.py`, `frontend/src/test/phase2_assessments_ui.test.jsx`, and `frontend/e2e/phase2_assessments.spec.mjs`; verified `pytest` (`77 passed`), `eslint` (`0` errors), `vitest` (`18 passed`), `vite build`, Playwright (`3 passed`), and 5-viewport layout sweep (`0` overflow).
 
-## Phase 3: Multilingual AI Interviews & Unified Learner Journey (Pending Approval)
-- [ ] Expand `_DEFAULT_MODULES` in `backend/routes/journey.py` to cover all 13 `LEARNING_PATHS` (`PATH-01`..`PATH-13`).
-- [ ] Add completed interview history & report viewer to `frontend/src/pages/InterviewPage.jsx`.
-- [ ] Verify engagement isolation invariant with automated regression tests.
+## Phase 3: Intelligent Learning Ecosystem & Multilingual AI Interviews — COMPLETE
+- [x] Expanded `backend/services/learning_catalog.py` and `backend/routes/journey.py` with 30 non-duplicate modules covering all 13 `LEARNING_PATHS` (`PATH-01`..`PATH-13`, Beginner/Intermediate/Advanced tiers), Inverted Index + TF-IDF topic search, binary-search adaptive tier matching, and min-heap + greedy `GET /api/journey/<id>/planner` (overdue auto-rescheduling, resume activity, spaced revision reminders, weekly checkpoints).
+- [x] Implemented domain-specific interactive Virtual Laboratories across software debugging, Python playground, SQL query lab, cybersecurity log triage, electronics half-adder/divider circuit logic, financial reconciliation, data analysis/cleaning, UI/UX WCAG accessibility, project management critical-path scheduling, and Hybrid RAG grounding — strictly static AST/SQL or deterministic simulation with `host_code_executed: False`, plus Save Draft & Reset/Retry history.
+- [x] Expanded Engagement in `journey.py` & `JourneyHubPage.jsx` with deterministic badges, weekly challenge progress, and `PUT /api/engagement/<id>/preferences` social/competitive opt-out toggle — strictly isolated from verified skill levels & credentials.
+- [x] Upgraded `backend/routes/interviews.py` and `frontend/src/pages/InterviewPage.jsx` with 8 interview types (`technical`, `hr`, `behavioural`, `project_defence`, `resume_based`, `role_specific`, `scenario_based`, `campus_placement_mock`), configurable difficulty & turns, Proof Graph + Artifact + Hybrid RAG anchors + neutral inconsistency notes, `en`/`kn`/`hi`, explicit voice consent + mute/unmute + Binary Avatar, `pause`/`resume`/`delete`, 5-dimension explainable reports (`human_reviewed: false`), and history/improvement tracking (`GET /api/interviews/history/<id>`).
+- [x] Expanded Binary AI Learning Companion (`backend/services/rag_context.py`, `backend/services/rag_assistant.py`, `frontend/src/pages/AssistantPage.jsx`) with learning/interview progress summaries, concept/lesson/schedule/mistake guidance, and hidden grading rubric / private test case injection blocking.
+- [x] Added `backend/tests/test_phase3_learning_interviews.py` (`6` new backend tests), `frontend/src/test/phase3_learning_ui.test.jsx` (`3` new Vitest tests), and `frontend/e2e/phase3_learning.spec.mjs`; verified `pytest` (`83 passed`), `eslint` (`0` errors, `0` warnings), `vitest` (`21 passed` across `7` files), `vite build`, Playwright E2E (`4 passed`), and multi-viewport `0` overflow (`1366px`, `1280px`, `1024px`, `768px`, `390px`).
 
 ## Phase 4: Passports, Portable Bundles, Proof Freshness & Simulator (Pending Approval)
 - [ ] Add standalone printable HTML dossier export in `backend/services/portable_bundle.py` and `frontend/src/pages/PassportPage.jsx`.

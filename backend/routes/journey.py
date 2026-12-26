@@ -1,4 +1,4 @@
-"""Unified Learner Journey (next-action, tracks, labs, playgrounds, checkpoints) & Strictly Isolated Engagement."""
+"""Unified Learner Journey (13 tracks, Virtual Labs, Adaptive Weekly Planner, Checkpoints) & Strictly Isolated Engagement."""
 from __future__ import annotations
 
 import heapq
@@ -8,101 +8,27 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from flask import Blueprint, current_app, request
-from sqlalchemy import func, select
-from werkzeug.exceptions import BadRequest, NotFound
+from sqlalchemy import select
+from werkzeug.exceptions import BadRequest, Forbidden, NotFound
 
+from backend.algorithms.knowledge_graph import SkillKnowledgeGraph
 from backend.algorithms.proof_graph import build_proof_graph
 from backend.middleware.auth import enforce_learner_ownership
 from backend.models import schema as db
+from backend.routes.onboarding import LEARNING_PATHS
+from backend.services.learning_catalog import (
+    LearningResourceIndex,
+    PATH_TITLE_BY_ID,
+    PHASE3_CURRICULUM_MODULES,
+    build_adaptive_weekly_planner,
+    evaluate_virtual_lab_submission,
+)
 
 journey_api = Blueprint("journey", __name__, url_prefix="/api")
 
 _LEARNER_RE = re.compile(r"L[0-9]{3}")
-
-_DEFAULT_MODULES: tuple[dict[str, Any], ...] = (
-    {
-        "id": "MOD-PY-LESSON-01",
-        "track_id": "PATH-03",
-        "skill_id": "S01",
-        "title": "Python Control Flow & Mutable Defaults",
-        "module_type": "lesson",
-        "language": "en",
-        "estimated_minutes": 15,
-        "content_json": {
-            "summary": "Learn why mutable default arguments persist state across calls and how None sentinels prevent subtle bugs.",
-            "key_points": ["Use cache=None inside function signatures", "Trace list/dict aliasing before mutating"],
-            "micro_check": "What should replace `def add(x, items=[]):`?",
-            "expected_keywords": ["none", "if items is none"],
-        },
-    },
-    {
-        "id": "MOD-PY-PLAY-01",
-        "track_id": "PATH-03",
-        "skill_id": "S01",
-        "title": "Coding Playground: Deduplicate Preserving Order",
-        "module_type": "coding_playground",
-        "language": "en",
-        "estimated_minutes": 20,
-        "content_json": {
-            "starter_code": "def dedup_preserve(items):\n    seen = set()\n    out = []\n    # TODO: append unseen items\n    return out",
-            "task": "Complete `dedup_preserve(items)` in O(n) average time using a hash set.",
-            "expected_keywords": ["seen", "add", "append", "for"],
-        },
-    },
-    {
-        "id": "MOD-SQL-LAB-01",
-        "track_id": "PATH-07",
-        "skill_id": "S05",
-        "title": "Virtual Lab: Aggregating Verified Skills by Role",
-        "module_type": "virtual_lab",
-        "language": "en",
-        "estimated_minutes": 25,
-        "content_json": {
-            "schema_hint": "Table: learner_skill_profiles(learner_id, skill_id, estimated_level)",
-            "lab_task": "Write a SQL query counting learners with estimated_level >= 2 per skill_id.",
-            "expected_keywords": ["select", "group by", "count", "where"],
-        },
-    },
-    {
-        "id": "MOD-DSA-LAB-01",
-        "track_id": "PATH-05",
-        "skill_id": "S06",
-        "title": "Virtual Lab: Cycle Detection in Prerequisite DAGs",
-        "module_type": "virtual_lab",
-        "language": "en",
-        "estimated_minutes": 25,
-        "content_json": {
-            "lab_task": "Explain 3-color DFS (unvisited, visiting, visited) for detecting cycles in a directed graph.",
-            "expected_keywords": ["visiting", "cycle", "dfs", "back edge"],
-        },
-    },
-    {
-        "id": "MOD-WEB-CHK-01",
-        "track_id": "PATH-04",
-        "skill_id": "S03",
-        "title": "Weekly Checkpoint: Accessible Semantic HTML & Contrast",
-        "module_type": "weekly_checkpoint",
-        "language": "en",
-        "estimated_minutes": 15,
-        "content_json": {
-            "checkpoint_prompt": "List 3 WCAG practices for interactive forms and keyboard navigation.",
-            "expected_keywords": ["label", "aria", "focus", "contrast", "keyboard"],
-        },
-    },
-    {
-        "id": "MOD-GIT-CHK-01",
-        "track_id": "PATH-12",
-        "skill_id": "S04",
-        "title": "Weekly Checkpoint: Clean Git Rebase & PR Verification",
-        "module_type": "weekly_checkpoint",
-        "language": "en",
-        "estimated_minutes": 15,
-        "content_json": {
-            "checkpoint_prompt": "Explain when to use `git rebase` vs `git merge` and why force-pushing shared main is unsafe.",
-            "expected_keywords": ["history", "branch", "conflict", "main"],
-        },
-    },
-)
+_CATALOG_BY_ID: dict[str, dict[str, Any]] = {m["id"]: m for m in PHASE3_CURRICULUM_MODULES}
+_RESOURCE_INDEX = LearningResourceIndex(PHASE3_CURRICULUM_MODULES)
 
 
 def _engine():
@@ -117,11 +43,45 @@ def _validate_learner(raw: Any) -> str:
 
 
 def _ensure_default_modules(conn) -> None:
-    count = conn.scalar(select(func.count()).select_from(db.learning_modules)) or 0
-    if count > 0:
-        return
-    for mod in _DEFAULT_MODULES:
-        conn.execute(db.learning_modules.insert().values(**mod))
+    """Idempotently seed all 13 learning-path curriculum modules & virtual labs without clobbering existing rows."""
+    existing_ids = set(conn.scalars(select(db.learning_modules.c.id)))
+    for mod in PHASE3_CURRICULUM_MODULES:
+        if mod["id"] not in existing_ids:
+            conn.execute(
+                db.learning_modules.insert().values(
+                    id=mod["id"],
+                    track_id=mod["track_id"],
+                    skill_id=mod["skill_id"],
+                    title=mod["title"],
+                    module_type=mod["module_type"],
+                    language=mod.get("language", "en"),
+                    content_json=mod["content_json"],
+                    estimated_minutes=mod["estimated_minutes"],
+                )
+            )
+
+
+def _enrich_module_row(row: dict[str, Any]) -> dict[str, Any]:
+    cat = _CATALOG_BY_ID.get(row["id"])
+    merged_content = dict(row.get("content_json") or {})
+    if cat:
+        cat_content = cat.get("content_json") or {}
+        for k, v in cat_content.items():
+            if k not in merged_content or merged_content[k] is None:
+                merged_content[k] = v
+        # Ensure virtual lab specs and rich objectives from catalog are always available
+        for key in ("objectives", "real_world_example", "practice_question", "mini_project", "lab_spec", "level"):
+            if key in cat_content and cat_content[key] is not None:
+                merged_content[key] = cat_content[key]
+    level = merged_content.get("level") or (cat.get("level") if cat else "beginner")
+    return {
+        **row,
+        "module_id": row["id"],
+        "track_name": PATH_TITLE_BY_ID.get(row["track_id"], row["track_id"]),
+        "level": level,
+        "content_json": merged_content,
+        "content": merged_content,
+    }
 
 
 def _league_for_xp(xp: int) -> str:
@@ -134,11 +94,73 @@ def _league_for_xp(xp: int) -> str:
     return "bronze"
 
 
+def _social_preference_for_learner(conn, learner_id: str) -> dict[str, bool]:
+    pref_row = conn.execute(
+        select(db.admin_audit_logs.c.context_json)
+        .where(
+            db.admin_audit_logs.c.actor_id == learner_id,
+            db.admin_audit_logs.c.action == "engagement_preferences",
+        )
+        .order_by(db.admin_audit_logs.c.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if isinstance(pref_row, dict):
+        return {
+            "social_features_enabled": bool(pref_row.get("social_features_enabled", True)),
+            "opt_in_leaderboard": bool(pref_row.get("opt_in_leaderboard", False)),
+        }
+    eng = conn.execute(
+        select(db.learner_engagement.c.opt_in_leaderboard).where(db.learner_engagement.c.learner_id == learner_id)
+    ).scalar_one_or_none()
+    return {
+        "social_features_enabled": True,
+        "opt_in_leaderboard": bool(eng) if eng is not None else False,
+    }
+
+
+def _compute_badges(
+    *,
+    xp: int,
+    streak: int,
+    completed_modules: int,
+    labs_completed: int,
+    community_posts_count: int,
+) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": "first_spark",
+            "title": "First Spark",
+            "description": "Started consistent learning check-ins.",
+            "earned": xp >= 15 or completed_modules >= 1,
+        },
+        {
+            "id": "lab_explorer",
+            "title": "Virtual Lab Explorer",
+            "description": "Completed at least 1 domain virtual laboratory.",
+            "earned": labs_completed >= 1,
+        },
+        {
+            "id": "week_warrior",
+            "title": "3-Day Focus Streak",
+            "description": "Maintained 3 consecutive days of active study.",
+            "earned": streak >= 3,
+        },
+        {
+            "id": "verified_contributor",
+            "title": "Community Mentor",
+            "description": "Shared an opt-in proof or study reflection.",
+            "earned": community_posts_count >= 1,
+        },
+    ]
+
+
 @journey_api.get("/journey/modules")
 def list_learning_modules():
     track_id = request.args.get("track_id")
     skill_id = request.args.get("skill_id")
     module_type = request.args.get("module_type")
+    level = request.args.get("level")
+    query = (request.args.get("q") or "").strip()
 
     with _engine().begin() as conn:
         _ensure_default_modules(conn)
@@ -149,11 +171,40 @@ def list_learning_modules():
             stmt = stmt.where(db.learning_modules.c.skill_id == skill_id)
         if module_type:
             stmt = stmt.where(db.learning_modules.c.module_type == module_type)
+
         rows = [
-            {**dict(r), "module_id": r["id"]}
+            _enrich_module_row(dict(r))
             for r in conn.execute(stmt.order_by(db.learning_modules.c.track_id, db.learning_modules.c.id)).mappings()
         ]
-        return {"data": rows}
+
+    if level in {"beginner", "intermediate", "advanced"}:
+        rows = [r for r in rows if r["level"] == level]
+
+    if query:
+        hits = _RESOURCE_INDEX.search(query, limit=30)
+        score_by_id = {h["id"]: h.get("relevance_score", 0.0) for h in hits}
+        rows = [
+            {**r, "relevance_score": score_by_id[r["id"]]}
+            for r in rows
+            if r["id"] in score_by_id
+        ]
+        rows.sort(key=lambda r: -float(r.get("relevance_score", 0.0)))
+
+    # Build summary metadata across all 13 official LEARNING_PATHS
+    track_meta = []
+    for lp in LEARNING_PATHS:
+        mods_in_track = [m for m in PHASE3_CURRICULUM_MODULES if m["track_id"] == lp["id"]]
+        track_meta.append({
+            "track_id": lp["id"],
+            "name": lp.get("title") or lp.get("name", lp["id"]),
+            "description": lp.get("category", ""),
+            "skills": lp["skills"],
+            "module_count": len(mods_in_track),
+            "lab_count": sum(1 for m in mods_in_track if m["module_type"] == "virtual_lab"),
+            "levels": sorted({m["level"] for m in mods_in_track}),
+        })
+
+    return {"data": rows, "meta": {"tracks": track_meta, "total_tracks": len(track_meta)}}
 
 
 @journey_api.get("/journey/<learner_id>/progress")
@@ -161,7 +212,10 @@ def get_journey_progress(learner_id: str):
     _validate_learner(learner_id)
     with _engine().begin() as conn:
         _ensure_default_modules(conn)
-        modules = [dict(r) for r in conn.execute(select(db.learning_modules).order_by(db.learning_modules.c.id)).mappings()]
+        modules = [
+            _enrich_module_row(dict(r))
+            for r in conn.execute(select(db.learning_modules).order_by(db.learning_modules.c.track_id, db.learning_modules.c.id)).mappings()
+        ]
         prog_map = {
             r["module_id"]: dict(r)
             for r in conn.execute(
@@ -169,27 +223,61 @@ def get_journey_progress(learner_id: str):
             ).mappings()
         }
         items = []
+        last_activity = None
         for m in modules:
             p = prog_map.get(m["id"])
-            items.append({
+            sub = (p["submission_json"] if p else {}) or {}
+            attempts = sub.get("attempts") if isinstance(sub, dict) else []
+            item = {
                 "module_id": m["id"],
                 "track_id": m["track_id"],
+                "track_name": m["track_name"],
                 "skill_id": m["skill_id"],
                 "title": m["title"],
                 "module_type": m["module_type"],
+                "level": m["level"],
                 "estimated_minutes": m["estimated_minutes"],
                 "content": m["content_json"],
                 "status": p["status"] if p else "not_started",
                 "score": p["score"] if p else None,
+                "attempts_count": len(attempts) if isinstance(attempts, list) else (1 if p else 0),
+                "attempt_history": attempts if isinstance(attempts, list) else [],
+                "last_evaluation": sub.get("last_evaluation") if isinstance(sub, dict) else None,
+                "completed_at": p["completed_at"].isoformat() if (p and hasattr(p["completed_at"], "isoformat")) else (str(p["completed_at"]) if p and p["completed_at"] else None),
+            }
+            items.append(item)
+            if p and p["completed_at"]:
+                if last_activity is None or str(p["completed_at"]) > str(last_activity["timestamp"]):
+                    last_activity = {
+                        "module_id": m["id"],
+                        "title": m["title"],
+                        "track_id": m["track_id"],
+                        "status": p["status"],
+                        "timestamp": item["completed_at"],
+                    }
+
+        track_summary = []
+        for lp in LEARNING_PATHS:
+            t_items = [i for i in items if i["track_id"] == lp["id"]]
+            done = sum(1 for i in t_items if i["status"] == "completed")
+            track_summary.append({
+                "track_id": lp["id"],
+                "name": lp.get("title") or lp.get("name", lp["id"]),
+                "completed": done,
+                "total": len(t_items),
+                "pct": round((done / max(1, len(t_items))) * 100.0, 1),
             })
+
         completed = sum(1 for i in items if i["status"] == "completed")
         return {
             "data": {
                 "learner_id": learner_id,
                 "completed_count": completed,
                 "total_modules": len(items),
+                "resume_activity": last_activity,
+                "track_summary": track_summary,
                 "modules": items,
-                "skill_evidence_guardrail": "Completing lessons or playgrounds prepares you for practical assessment, but does NOT by itself issue verified skill credentials.",
+                "skill_evidence_guardrail": "Completing lessons or virtual labs builds readiness and XP only; verified skill levels require Practical Assessments or adjudicated Project Defence.",
             }
         }
 
@@ -198,33 +286,109 @@ def get_journey_progress(learner_id: str):
 def complete_learning_module(module_id: str):
     payload = request.get_json(silent=True) or {}
     learner_id = _validate_learner(payload.get("learner_id"))
+    action = str(payload.get("action", "complete")).strip().lower()
+    if action not in {"complete", "save_draft", "reset"}:
+        raise BadRequest("Invalid action; allowed: complete, save_draft, reset.")
+
     submission = str(payload.get("submission_text", "")).strip()
-    if not submission:
+    code = str(payload.get("code", "")).strip()
+    lab_inputs = payload.get("lab_inputs") if isinstance(payload.get("lab_inputs"), dict) else {}
+
+    if action == "complete" and not (submission or code or lab_inputs):
         raise BadRequest("submission_text is required.")
 
     with _engine().begin() as conn:
         _ensure_default_modules(conn)
-        mod = conn.execute(select(db.learning_modules).where(db.learning_modules.c.id == module_id)).mappings().one_or_none()
-        if mod is None:
+        raw_mod = conn.execute(select(db.learning_modules).where(db.learning_modules.c.id == module_id)).mappings().one_or_none()
+        if raw_mod is None:
             raise NotFound("Learning module not found.")
+        enriched_mod = _enrich_module_row(dict(raw_mod))
 
-        expected = (mod["content_json"] or {}).get("expected_keywords") or []
-        lowered = submission.lower()
-        hits = sum(1 for kw in expected if kw.lower() in lowered)
-        score = round(min(100.0, 40.0 + (60.0 * hits / max(1, len(expected)))), 1)
-        now = datetime.now(timezone.utc)
-
-        existing = conn.execute(
-            select(db.learner_module_progress.c.id).where(
+        existing_row = conn.execute(
+            select(db.learner_module_progress).where(
                 db.learner_module_progress.c.learner_id == learner_id,
                 db.learner_module_progress.c.module_id == module_id,
             )
-        ).scalar_one_or_none()
-        if existing:
+        ).mappings().one_or_none()
+        prev_sub = dict(existing_row["submission_json"] or {}) if existing_row else {}
+        attempts: list[dict[str, Any]] = list(prev_sub.get("attempts") or [])
+        now = datetime.now(timezone.utc)
+
+        if action == "reset":
+            attempts.append({"action": "reset", "timestamp": now.isoformat()})
+            sub_payload = {"attempts": attempts[-10:], "last_evaluation": None}
+            if existing_row:
+                conn.execute(
+                    db.learner_module_progress.update()
+                    .where(db.learner_module_progress.c.id == existing_row["id"])
+                    .values(status="not_started", submission_json=sub_payload, score=None, completed_at=now)
+                )
+            return {
+                "data": {
+                    "learner_id": learner_id,
+                    "module_id": module_id,
+                    "status": "not_started",
+                    "score": None,
+                    "attempts_count": len(attempts),
+                    "next_step_note": "Module reset cleanly. You can retry the exercise anytime.",
+                }
+            }
+
+        if action == "save_draft":
+            sub_payload = {
+                "text": (submission or code)[:4000],
+                "lab_inputs": lab_inputs,
+                "attempts": attempts[-10:],
+            }
+            if existing_row:
+                conn.execute(
+                    db.learner_module_progress.update()
+                    .where(db.learner_module_progress.c.id == existing_row["id"])
+                    .values(status="in_progress", submission_json=sub_payload, completed_at=now)
+                )
+            else:
+                conn.execute(
+                    db.learner_module_progress.insert().values(
+                        id=f"LMP-{uuid.uuid4().hex[:12]}",
+                        learner_id=learner_id,
+                        module_id=module_id,
+                        status="in_progress",
+                        submission_json=sub_payload,
+                        score=None,
+                        completed_at=now,
+                    )
+                )
+            return {
+                "data": {
+                    "learner_id": learner_id,
+                    "module_id": module_id,
+                    "status": "in_progress",
+                    "next_step_note": "Draft saved and scheduled in your adaptive planner so you can resume anytime.",
+                }
+            }
+
+        # Evaluate submission via Virtual Lab / Static Code / Deterministic Rubric engine
+        eval_res = evaluate_virtual_lab_submission(enriched_mod, payload)
+        score = float(eval_res["score"])
+        attempts.append({
+            "action": "complete",
+            "score": score,
+            "passed": eval_res.get("passed"),
+            "execution_mode": eval_res.get("execution_mode"),
+            "timestamp": now.isoformat(),
+        })
+        sub_payload = {
+            "text": (submission or code)[:4000],
+            "lab_inputs": lab_inputs,
+            "last_evaluation": eval_res,
+            "attempts": attempts[-10:],
+        }
+
+        if existing_row:
             conn.execute(
                 db.learner_module_progress.update()
-                .where(db.learner_module_progress.c.id == existing)
-                .values(status="completed", submission_json={"text": submission[:4000]}, score=score, completed_at=now)
+                .where(db.learner_module_progress.c.id == existing_row["id"])
+                .values(status="completed", submission_json=sub_payload, score=score, completed_at=now)
             )
         else:
             conn.execute(
@@ -233,7 +397,7 @@ def complete_learning_module(module_id: str):
                     learner_id=learner_id,
                     module_id=module_id,
                     status="completed",
-                    submission_json={"text": submission[:4000]},
+                    submission_json=sub_payload,
                     score=score,
                     completed_at=now,
                 )
@@ -245,10 +409,80 @@ def complete_learning_module(module_id: str):
                 "module_id": module_id,
                 "status": "completed",
                 "score": score,
-                "matched_concepts": hits,
+                "passed": eval_res.get("passed"),
+                "execution_mode": eval_res.get("execution_mode"),
+                "host_code_executed": False,
+                "checks": eval_res.get("checks", []),
+                "feedback": eval_res.get("feedback", []),
+                "matched_concepts": len(eval_res.get("matched_concepts", [])) or len(eval_res.get("checks", [])),
+                "attempts_count": len(attempts),
                 "next_step_note": "Module practice recorded. Take or re-run practical assessment to earn verified Proof Graph evidence.",
             }
         }
+
+
+@journey_api.get("/journey/<learner_id>/planner")
+def get_adaptive_planner(learner_id: str):
+    """Adaptive daily/weekly study planner with overdue auto-reschedule, binary-search level selection & spaced revision."""
+    _validate_learner(learner_id)
+    try:
+        weekly_hours = int(request.args.get("weekly_hours", "6"))
+    except ValueError:
+        weekly_hours = 6
+    weekly_hours = max(1, min(40, weekly_hours))
+
+    with _engine().begin() as conn:
+        _ensure_default_modules(conn)
+        learner = conn.execute(select(db.learners).where(db.learners.c.id == learner_id)).mappings().one_or_none()
+        if learner is None or not learner["is_mock"]:
+            raise NotFound("Learner not found.")
+
+        modules = [
+            _enrich_module_row(dict(r))
+            for r in conn.execute(select(db.learning_modules).order_by(db.learning_modules.c.track_id, db.learning_modules.c.id)).mappings()
+        ]
+        progress_rows = [
+            dict(r)
+            for r in conn.execute(
+                select(db.learner_module_progress).where(db.learner_module_progress.c.learner_id == learner_id)
+            ).mappings()
+        ]
+        skill_profiles = {
+            r["skill_id"]: dict(r)
+            for r in conn.execute(
+                select(db.learner_skills).where(db.learner_skills.c.learner_id == learner_id)
+            ).mappings()
+        }
+        skills_by_id = {r["id"]: dict(r) for r in conn.execute(select(db.skills)).mappings()}
+        edges = [(r["skill_id"], r["requires"]) for r in conn.execute(select(db.prereqs)).mappings()]
+        graph = SkillKnowledgeGraph(skills_by_id, edges)
+
+        pg = build_proof_graph(conn, learner_id=learner_id, target_role_id=learner["target_role"])
+        stale_ids = {fq["skill_id"] for fq in pg["freshness_queue"] if fq["needs_reassessment"]}
+
+        completed_interviews = list(
+            conn.execute(
+                select(db.interview_sessions.c.report_json)
+                .where(db.interview_sessions.c.learner_id == learner_id, db.interview_sessions.c.status == "completed")
+                .order_by(db.interview_sessions.c.created_at.desc())
+                .limit(5)
+            ).scalars()
+        )
+        i_scores = [float(r["average_rubric_score"]) for r in completed_interviews if isinstance(r, dict) and r.get("average_rubric_score") is not None]
+        interview_avg = sum(i_scores) / len(i_scores) if i_scores else None
+
+        planner = build_adaptive_weekly_planner(
+            learner_id=learner_id,
+            modules=modules,
+            progress_rows=progress_rows,
+            skill_profiles=skill_profiles,
+            interview_avg=interview_avg,
+            stale_skill_ids=stale_ids,
+            graph=graph,
+            skills_by_id=skills_by_id,
+            weekly_hours=weekly_hours,
+        )
+        return {"data": planner}
 
 
 @journey_api.get("/journey/<learner_id>/next-action")
@@ -298,22 +532,34 @@ def get_next_best_actions(learner_id: str):
                 "route": "/roadmap",
             }))
 
-        # 4. Incomplete virtual labs / weekly checkpoints
-        completed_mods = set(
-            conn.scalars(
-                select(db.learner_module_progress.c.module_id)
-                .where(db.learner_module_progress.c.learner_id == learner_id, db.learner_module_progress.c.status == "completed")
-            )
-        )
+        # 4. In-progress / retry modules first, then incomplete virtual labs / lessons
+        prog_rows = {
+            r["module_id"]: r["status"]
+            for r in conn.execute(
+                select(db.learner_module_progress.c.module_id, db.learner_module_progress.c.status)
+                .where(db.learner_module_progress.c.learner_id == learner_id)
+            ).mappings()
+        }
         for mod in conn.execute(select(db.learning_modules).order_by(db.learning_modules.c.id)).mappings():
-            if mod["id"] not in completed_mods:
+            st = prog_rows.get(mod["id"], "not_started")
+            if st == "in_progress":
+                heapq.heappush(heap, (2, f"resume:{mod['id']}", {
+                    "action_type": "resume_activity",
+                    "priority": "high",
+                    "skill_id": mod["skill_id"],
+                    "module_id": mod["id"],
+                    "title": f"Resume {mod['title']}",
+                    "reason": "Saved draft waiting in your adaptive learning queue.",
+                    "route": "/journey",
+                }))
+            elif st != "completed":
                 heapq.heappush(heap, (4, f"mod:{mod['id']}", {
                     "action_type": mod["module_type"],
                     "priority": "recommended",
                     "skill_id": mod["skill_id"],
                     "module_id": mod["id"],
                     "title": f"{mod['module_type'].replace('_', ' ').title()}: {mod['title']}",
-                    "reason": f"Hands-on preparation ({mod['estimated_minutes']} mins).",
+                    "reason": f"Hands-on preparation in {PATH_TITLE_BY_ID.get(mod['track_id'], mod['track_id'])} ({mod['estimated_minutes']} mins).",
                     "route": "/journey",
                 }))
 
@@ -337,10 +583,26 @@ def get_next_best_actions(learner_id: str):
 @journey_api.get("/engagement/<learner_id>")
 def get_engagement_profile(learner_id: str):
     _validate_learner(learner_id)
-    with _engine().connect() as conn:
+    with _engine().begin() as conn:
+        _ensure_default_modules(conn)
         row = conn.execute(
             select(db.learner_engagement).where(db.learner_engagement.c.learner_id == learner_id)
         ).mappings().one_or_none()
+        prefs = _social_preference_for_learner(conn, learner_id)
+        completed_rows = list(
+            conn.execute(
+                select(db.learner_module_progress.c.module_id)
+                .where(db.learner_module_progress.c.learner_id == learner_id, db.learner_module_progress.c.status == "completed")
+            ).scalars()
+        )
+        labs_completed = sum(
+            1 for mid in completed_rows
+            if _CATALOG_BY_ID.get(mid, {}).get("module_type") == "virtual_lab"
+        )
+        posts_cnt = len(
+            list(conn.execute(select(db.community_posts.c.id).where(db.community_posts.c.learner_id == learner_id)).scalars())
+        )
+
         data = dict(row) if row else {
             "learner_id": learner_id,
             "xp": 0,
@@ -350,10 +612,66 @@ def get_engagement_profile(learner_id: str):
             "last_active_date": None,
             "opt_in_leaderboard": False,
         }
+        badges = _compute_badges(
+            xp=int(data["xp"]),
+            streak=int(data["current_streak_days"]),
+            completed_modules=len(completed_rows),
+            labs_completed=labs_completed,
+            community_posts_count=posts_cnt,
+        )
+        weekly_challenge = {
+            "title": "Complete 3 learning activities or labs this week",
+            "completed": min(3, len(completed_rows)),
+            "target": 3,
+            "pct": round(min(100.0, (len(completed_rows) / 3.0) * 100.0), 1),
+        }
         return {
             "data": {
                 **data,
-                "evidence_isolation_notice": "XP, streaks, and leagues measure engagement consistency only and are NEVER used as verified skill evidence or credential eligibility.",
+                "social_features_enabled": prefs["social_features_enabled"],
+                "badges": badges,
+                "weekly_challenge": weekly_challenge,
+                "evidence_isolation_notice": "XP, streaks, badges, and leagues measure engagement consistency only and are NEVER used as verified skill evidence or credential eligibility.",
+            }
+        }
+
+
+@journey_api.put("/engagement/<learner_id>/preferences")
+def update_engagement_preferences(learner_id: str):
+    """Allow learners to explicitly opt in or completely disable social & competitive features."""
+    _validate_learner(learner_id)
+    payload = request.get_json(silent=True) or {}
+    social_enabled = bool(payload.get("social_features_enabled", True))
+    opt_in_lb = bool(payload.get("opt_in_leaderboard", False)) if social_enabled else False
+
+    with _engine().begin() as conn:
+        learner = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
+        if not learner:
+            raise NotFound("Learner not found.")
+        eng = conn.execute(select(db.learner_engagement).where(db.learner_engagement.c.learner_id == learner_id)).mappings().one_or_none()
+        if eng is not None:
+            conn.execute(
+                db.learner_engagement.update()
+                .where(db.learner_engagement.c.id == eng["id"])
+                .values(opt_in_leaderboard=opt_in_lb)
+            )
+        conn.execute(
+            db.admin_audit_logs.insert().values(
+                id=f"AUD-{uuid.uuid4().hex[:12]}",
+                actor_id=learner_id,
+                action="engagement_preferences",
+                target_id=learner_id,
+                outcome="updated",
+                correlation_id=uuid.uuid4().hex[:12],
+                context_json={"social_features_enabled": social_enabled, "opt_in_leaderboard": opt_in_lb},
+            )
+        )
+        return {
+            "data": {
+                "learner_id": learner_id,
+                "social_features_enabled": social_enabled,
+                "opt_in_leaderboard": opt_in_lb,
+                "evidence_isolation_notice": "Competitive & social toggles affect community visibility only — never assessments or verified skills.",
             }
         }
 
@@ -499,6 +817,9 @@ def create_community_post():
         learner = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
         if not learner:
             raise NotFound("Learner not found.")
+        prefs = _social_preference_for_learner(conn, learner_id)
+        if not prefs["social_features_enabled"] and opt_in_public:
+            raise Forbidden("Public community sharing is disabled while social features are turned off.")
         post_id = f"POST-{uuid.uuid4().hex[:12]}"
         conn.execute(
             db.community_posts.insert().values(

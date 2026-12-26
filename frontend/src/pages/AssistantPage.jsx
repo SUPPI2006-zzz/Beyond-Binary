@@ -10,8 +10,9 @@ import { motion, AnimatePresence } from 'motion/react'
 const SUGGESTED = [
   'Explain my Proof Graph and Evidence Receipts.',
   'What skills have I demonstrated and am I eligible for a credential?',
-  'What skills am I missing for my target role?',
-  'What should I study during Week 1?',
+  'Explain my recent interview feedback and mistakes.',
+  'Recommend lessons and explain Python mutable defaults with a practice exercise.',
+  'How should I plan my weekly study schedule and missing prerequisites?',
   'ಪೈಥಾನ್ ಮತ್ತು SQL ಕೌಶಲ್ಯಗಳು',
 ]
 

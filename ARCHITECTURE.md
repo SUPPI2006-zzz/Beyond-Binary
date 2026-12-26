@@ -38,7 +38,7 @@ Beyond Binary 2.0 is a modular, privacy-first, evidence-backed skill verificatio
 
 ---
 
-## 3. Data Structures & Algorithms Inventory (Phase 0–1 Verified Locations & Complexities)
+## 3. Data Structures & Algorithms Inventory (Phases 0–3 Verified Locations & Complexities)
 
 | Algorithm / Data Structure | Code Location(s) | Functional Use Case | Time / Space Complexity |
 |---|---|---|---|
@@ -46,11 +46,11 @@ Beyond Binary 2.0 is a modular, privacy-first, evidence-backed skill verificatio
 | **Directed Graph + Adjacency Lists** | `backend/algorithms/knowledge_graph.py`, `proof_graph.py`, `claim_verifier.py` | Prerequisite DAG modeling & unified `RESUME / ART -> SKILL -> RCP / CRED -> ROLE` provenance chains | $O(V + E)$ construction |
 | **DFS Traversal & Cycle Detection** | `backend/algorithms/knowledge_graph.py`, `proof_graph.py`, `claim_verifier.py` | 3-color cycle detection on prerequisites + iterative DFS tracing downstream provenance & unsupported skill branches | $O(V + E)$ traversal |
 | **Kahn's Topological Sort (Min-Heap)** | `backend/algorithms/knowledge_graph.py`, `adaptive_engine.py` (`compute_topological_skill_order`), `proof_graph.py`, `readiness_simulator.py` | Deterministic prerequisite-first assessment sequencing & unlock order | $O((V + E)\log V)$ |
-| **Priority Queue (Min-Heap `heapq`)** | `backend/algorithms/adaptive_engine.py`, `proof_freshness.py`, `claim_verifier.py`, `routes/journey.py` | Personalized next-question selection & outstanding verification/freshness queues | $O(\log n)$ push/pop |
-| **Inverted Index** | `backend/algorithms/candidate_search.py`, `claim_verifier.py`, `adaptive_engine.py` (`build_question_inverted_index`) | O(1) lookup by `skill_id`, `artifact_type`, `domain`, and keyword tokens across artifacts & challenges | $O(1)$ bucket retrieval |
-| **TF-IDF & Cosine Similarity** | `backend/services/rag_retrieval.py`, `claim_verifier.py`, `adaptive_engine.py` (`search_questions_tfidf`) | Hybrid document/evidence retrieval & ranking artifacts/challenges against roles & topic queries | $O(n \cdot m)$ |
-| **Weighted Scoring Models** | `backend/algorithms/ats_engine.py`, `claim_verifier.py`, `ai_evaluator.py`, `job_matching.py` | Transparent multi-factor rubric scoring (`correctness` / `problem_solving` / `explanation`) & GitHub evidence weights | $O(k)$ |
-| **Binary Search & Greedy Scheduling** | `backend/algorithms/adaptive_engine.py` (`select_by_binary_search`, `build_assessment_schedule`), `roadmap_optimizer.py` | Difficulty matching ($O(\log n)$) & prerequisite-aware time-budget assessment/roadmap scheduling ($O(n \log n)$ heuristic) | $O(\log n)$ / $O(n \log n)$ |
+| **Priority Queue (Min-Heap `heapq`)** | `backend/algorithms/adaptive_engine.py`, `proof_freshness.py`, `claim_verifier.py`, `routes/journey.py`, `services/learning_catalog.py` | Personalized next-question selection, outstanding verification/freshness queues & adaptive weekly planner task prioritization | $O(\log n)$ push/pop |
+| **Inverted Index** | `backend/algorithms/candidate_search.py`, `claim_verifier.py`, `adaptive_engine.py` (`build_question_inverted_index`), `learning_catalog.py` (`LearningResourceIndex`) | O(1) lookup by `skill_id`, `artifact_type`, `domain`, and keyword tokens across artifacts, challenges & all 13 learning tracks | $O(1)$ bucket retrieval |
+| **TF-IDF & Cosine Similarity** | `backend/services/rag_retrieval.py`, `claim_verifier.py`, `adaptive_engine.py` (`search_questions_tfidf`), `learning_catalog.py` (`LearningResourceIndex.search`) | Hybrid document/evidence retrieval & ranking artifacts/challenges/learning modules against roles & topic queries | $O(n \cdot m)$ |
+| **Weighted Scoring Models** | `backend/algorithms/ats_engine.py`, `claim_verifier.py`, `ai_evaluator.py`, `job_matching.py` | Transparent multi-factor rubric scoring (`correctness` / `problem_solving` / `explanation`), 5-dimension interview rubrics & GitHub evidence weights | $O(k)$ |
+| **Binary Search & Greedy Scheduling** | `backend/algorithms/adaptive_engine.py` (`select_by_binary_search`, `build_assessment_schedule`), `learning_catalog.py` (`select_difficulty_tier`, `build_adaptive_weekly_planner`), `roadmap_optimizer.py` | Difficulty tier matching ($O(\log n)$) & prerequisite-aware time-budget assessment/roadmap/weekly-planner scheduling ($O(n \log n)$ heuristic) | $O(\log n)$ / $O(n \log n)$ |
 | **SHA-256 Digests, Ed25519 & Static AST/Lexical** | `backend/services/credential_service.py`, `evidence_receipts.py`, `backend/algorithms/coding_analyzer.py` | Immutable credential/receipt integrity & safe Python/SQL/JS/C/C++/Java inspection without execution | $O(n)$ digest / $O(\text{nodes})$ |
 
 ---

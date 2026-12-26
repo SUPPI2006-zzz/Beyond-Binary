@@ -377,6 +377,48 @@ def build_recruitment_rag_context(conn: Connection, *, learner_id: str) -> dict[
     pg = build_proof_graph(conn, learner_id=learner_id)
     receipts = list_learner_receipts(conn, learner_id=learner_id, limit=5)
 
+    # Sanitized Phase 3 Learning & Interview summaries (never includes hidden answer keys or rubrics)
+    completed_mods = [
+        dict(r)
+        for r in conn.execute(
+            select(
+                db.learner_module_progress.c.module_id,
+                db.learner_module_progress.c.status,
+                db.learner_module_progress.c.score,
+            )
+            .where(db.learner_module_progress.c.learner_id == learner_id)
+            .limit(30)
+        ).mappings()
+    ]
+    recent_interviews = [
+        dict(r)
+        for r in conn.execute(
+            select(
+                db.interview_sessions.c.id,
+                db.interview_sessions.c.status,
+                db.interview_sessions.c.language,
+                db.interview_sessions.c.report_json,
+            )
+            .where(db.interview_sessions.c.learner_id == learner_id)
+            .order_by(db.interview_sessions.c.created_at.desc())
+            .limit(5)
+        ).mappings()
+    ]
+    completed_iv = [
+        iv for iv in recent_interviews
+        if iv["status"] == "completed" and isinstance(iv.get("report_json"), dict)
+    ]
+    iv_scores = [
+        float(iv["report_json"]["average_rubric_score"])
+        for iv in completed_iv
+        if iv["report_json"].get("average_rubric_score") is not None
+    ]
+    iv_improvements = []
+    for iv in completed_iv:
+        for area in iv["report_json"].get("improvement_areas") or []:
+            if area not in iv_improvements:
+                iv_improvements.append(area)
+
     return {
         **base,
         "context_type": "authorized_learner_full_career_context",
@@ -385,6 +427,16 @@ def build_recruitment_rag_context(conn: Connection, *, learner_id: str) -> dict[
         "proof_graph_summary": pg["summary"],
         "proof_blockers": pg["blockers"][:5],
         "freshness_alerts": [f for f in pg["freshness_queue"] if f["needs_reassessment"]][:3],
+        "learning_progress_summary": {
+            "completed_modules_count": sum(1 for m in completed_mods if m["status"] == "completed"),
+            "in_progress_modules_count": sum(1 for m in completed_mods if m["status"] == "in_progress"),
+            "recent_module_ids": [m["module_id"] for m in completed_mods[:5]],
+        },
+        "interview_summary": {
+            "completed_interviews_count": len(completed_iv),
+            "average_rubric_score": round(sum(iv_scores) / len(iv_scores), 2) if iv_scores else None,
+            "focus_improvement_areas": iv_improvements[:4],
+        },
         "recent_evidence_receipts": [
             {
                 "receipt_id": r["receipt_id"],

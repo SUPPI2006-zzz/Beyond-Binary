@@ -84,6 +84,9 @@ function mockApiPayload(url) {
       },
     }
   }
+  if (url.includes('/interviews/history/')) {
+    return { data: { learner_id: 'L050', completed_sessions: 0, total_sessions: 0, latest_improvement_delta: null, repeated_mistakes: [], sessions: [] } }
+  }
   if (url.includes('/integrity/identity-check/')) {
     return { data: { status: 'not_enrolled', consent_granted: false } }
   }
@@ -116,8 +119,11 @@ describe('Beyond Binary 2.0 Frontend Pages', () => {
     expect(screen.getByText(/XP & streaks NEVER count as verified skill evidence/i)).toBeInTheDocument()
   })
 
-  it('renders Multilingual AI Interview page', () => {
+  it('renders Multilingual AI Interview page', async () => {
     wrap(<InterviewPage />)
+    await waitFor(() => {
+      expect(screen.getByText(/Interview History & Measurable Improvement/i)).toBeInTheDocument()
+    })
     expect(screen.getByText(/Evidence-Anchored AI Interview/i)).toBeInTheDocument()
   })
 

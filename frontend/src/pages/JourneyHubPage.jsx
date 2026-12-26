@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Compass,
@@ -35,9 +35,18 @@ export default function JourneyHubPage() {
   const [leaderboard, setLeaderboard] = useState([])
   const [posts, setPosts] = useState([])
 
-  // Module submission state
+  // Phase 3: Adaptive Weekly Planner, 13-Track Curriculum & Virtual Lab Workbench
+  const [planner, setPlanner] = useState(null)
+  const [tracksMeta, setTracksMeta] = useState([])
+  const [weeklyHours, setWeeklyHours] = useState(6)
+  const [trackFilter, setTrackFilter] = useState('ALL')
+  const [levelFilter, setLevelFilter] = useState('all')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [moduleQuery, setModuleQuery] = useState('')
   const [activeModule, setActiveModule] = useState(null)
   const [modSubmission, setModSubmission] = useState('')
+  const [labInputs, setLabInputs] = useState({})
+  const [modEval, setModEval] = useState(null)
   const [modMsg, setModMsg] = useState(null)
 
   // Editable GitHub manifest state
@@ -89,10 +98,10 @@ export default function JourneyHubPage() {
   const [statusMsg, setStatusMsg] = useState(null)
   const [error, setError] = useState(null)
 
-  const refresh = async (lid) => {
+  const refresh = useCallback(async (lid) => {
     setError(null)
     try {
-      const [na, pr, cl, eng, lb, cp, dash, defHist] = await Promise.all([
+      const [na, pr, cl, eng, lb, cp, dash, defHist, pl, modRes] = await Promise.all([
         api.journeyNextAction(lid),
         api.journeyProgress(lid),
         api.classifiedClaims(lid),
@@ -101,6 +110,8 @@ export default function JourneyHubPage() {
         api.communityPosts(),
         api.claimsDashboard(lid).catch(() => ({ data: null })),
         api.projectDefenceHistory(lid).catch(() => ({ data: [] })),
+        api.journeyPlanner(lid, weeklyHours).catch(() => ({ data: null })),
+        api.journeyModules().catch(() => ({ meta: { tracks: [] } })),
       ])
       setNextActions(na.data)
       setProgress(pr.data)
@@ -110,10 +121,12 @@ export default function JourneyHubPage() {
       setPosts(cp.data || [])
       setDashboard(dash?.data || null)
       setDefenceHistory(Array.isArray(defHist?.data) ? defHist.data : [])
+      setPlanner(pl?.data || null)
+      setTracksMeta(modRes?.meta?.tracks || [])
     } catch (err) {
       setError(err.message)
     }
-  }
+  }, [weeklyHours])
 
   useEffect(() => {
     api.ocrCapabilities().then((r) => setOcrCaps(r.data || null)).catch(() => {})
@@ -121,16 +134,67 @@ export default function JourneyHubPage() {
 
   useEffect(() => {
     refresh(learnerId)
-  }, [learnerId])
+  }, [learnerId, refresh])
 
-  const handleCompleteModule = async (e) => {
-    e.preventDefault()
-    if (!activeModule || !modSubmission.trim()) return
-    try {
-      const res = await api.completeModule(activeModule.module_id, { learner_id: learnerId, submission_text: modSubmission })
-      setModMsg(`Completed ${activeModule.title} (Practice Score: ${res.data.score}%).`)
-      setActiveModule(null)
+  const openModuleWorkspace = (m) => {
+    setActiveModule(m)
+    setModEval(m.last_evaluation || null)
+    const spec = m.content?.lab_spec
+    if (spec?.starter_code) {
+      setModSubmission(spec.starter_code)
+    } else if (m.content?.starter_code) {
+      setModSubmission(m.content.starter_code)
+    } else {
       setModSubmission('')
+    }
+    const initInputs = {}
+    ;(spec?.fields || []).forEach((f) => {
+      initInputs[f.key] = ''
+    })
+    setLabInputs(initInputs)
+  }
+
+  const handleCompleteModule = async (e, action = 'complete') => {
+    if (e) e.preventDefault()
+    if (!activeModule) return
+    const hasInputs = Object.values(labInputs).some((v) => String(v || '').trim())
+    if (action === 'complete' && !modSubmission.trim() && !hasInputs) return
+    setError(null)
+    try {
+      const spec = activeModule.content?.lab_spec
+      const payload = {
+        learner_id: learnerId,
+        action,
+        submission_text: modSubmission,
+        code: spec?.starter_code ? modSubmission : '',
+        lab_inputs: labInputs,
+      }
+      const res = await api.completeModule(activeModule.module_id, payload)
+      if (action === 'reset') {
+        setModMsg(`Reset ${activeModule.title} for a clean retry.`)
+        setModEval(null)
+        openModuleWorkspace(activeModule)
+      } else if (action === 'save_draft') {
+        setModMsg(`Saved in-progress draft for ${activeModule.title} to your adaptive planner.`)
+      } else {
+        setModEval(res.data)
+        setModMsg(
+          `${activeModule.title}: ${res.data.passed ? 'Passed' : 'Recorded'} (${res.data.score}%, mode: ${res.data.execution_mode || 'rubric'}).`
+        )
+      }
+      await refresh(learnerId)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  const handleToggleSocial = async (socialEnabled, optInLb) => {
+    setError(null)
+    try {
+      await api.updateEngagementPreferences(learnerId, {
+        social_features_enabled: socialEnabled,
+        opt_in_leaderboard: optInLb,
+      })
       await refresh(learnerId)
     } catch (err) {
       setError(err.message)
@@ -705,56 +769,281 @@ export default function JourneyHubPage() {
         )}
       </section>
 
-      {/* Virtual Labs, Coding Playgrounds & Weekly Checkpoints */}
-      <section className="space-y-4 border-t border-[var(--bb-border)] pt-6">
-        <h2 className="font-editorial text-2xl font-semibold inline-flex items-center gap-2">
-          <Code2 className="h-5 w-5 text-[var(--bb-cobalt-text)]" aria-hidden="true" />
-          Lessons, Virtual Labs, Playgrounds & Weekly Checkpoints ({progress?.completed_count || 0}/{progress?.total_modules || 0})
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {(progress?.modules || []).map((m) => (
-            <div key={m.module_id} className="bb-dossier-card p-4 space-y-2">
-              <div className="flex justify-between items-start gap-2">
-                <div>
-                  <span className="font-data text-[10px] uppercase text-[var(--bb-ink-subtle)]">{m.module_type.replaceAll('_', ' ')} · {m.skill_id} · {m.estimated_minutes}m</span>
-                  <h3 className="font-editorial text-lg font-semibold">{m.title}</h3>
-                </div>
-                <span className={`font-data text-xs ${m.status === 'completed' ? 'text-[var(--bb-lime-ink)]' : 'text-[var(--bb-ink-muted)]'}`}>
-                  {m.status === 'completed' ? `Done (${m.score}%)` : 'Pending'}
-                </span>
-              </div>
-              <p className="text-xs text-[var(--bb-ink-muted)]">{m.content?.task || m.content?.lab_task || m.content?.checkpoint_prompt || m.content?.summary}</p>
-              <button type="button" onClick={() => { setActiveModule(m); setModSubmission(m.content?.starter_code || '') }} className="bb-btn-titanium px-3 py-1 text-xs cursor-pointer">
-                Open Lab / Submit
+      {/* Phase 3: Adaptive Weekly Planner, Overdue Auto-Reschedule & Spaced Revision */}
+      {planner && (
+        <section className="space-y-4 border-t border-[var(--bb-border)] pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-editorial text-2xl font-semibold">Adaptive Weekly Learning Planner & Checkpoints</h2>
+              <p className="text-xs text-[var(--bb-ink-muted)]">
+                Target Difficulty: <strong className="font-data uppercase">{planner.adaptive_difficulty_tier}</strong> · Daily Goal: <strong className="font-data">{planner.daily_goal_minutes}m</strong> · Overdue Auto-Rescheduled: <strong className="font-data">{planner.overdue_rescheduled_count}</strong>
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <label className="inline-flex items-center gap-1.5">
+                <span className="bb-label-caps">Weekly Hours</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={40}
+                  value={weeklyHours}
+                  onChange={(e) => setWeeklyHours(Math.max(1, Math.min(40, Number(e.target.value) || 6)))}
+                  className="w-16 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1 font-data text-xs"
+                />
+              </label>
+              <button type="button" onClick={() => refresh(learnerId)} className="bb-btn-titanium px-2.5 py-1 text-xs cursor-pointer">
+                Recalculate Plan
               </button>
             </div>
-          ))}
+          </div>
+
+          {planner.resume_activity && (
+            <div className="bb-dossier-card p-3 flex flex-wrap items-center justify-between gap-2 bg-[var(--bb-surface-attention)] text-xs">
+              <div>
+                <span className="bb-label-caps">Resume Last Activity · </span>
+                <strong>{planner.resume_activity.title}</strong> ({planner.resume_activity.status})
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const found = (progress?.modules || []).find((x) => x.module_id === planner.resume_activity.module_id)
+                  if (found) openModuleWorkspace(found)
+                }}
+                className="bb-btn-cobalt px-3 py-1 text-xs cursor-pointer"
+              >
+                Resume Activity
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {(planner.weekly_schedule || []).map((slot) => (
+              <div key={slot.day} className="bb-dossier-card p-3 space-y-2 text-xs">
+                <div className="flex justify-between font-data text-[11px] font-semibold">
+                  <span>{slot.day}</span>
+                  <span>{slot.allocated_minutes}m</span>
+                </div>
+                {slot.tasks.length === 0 ? (
+                  <p className="text-[var(--bb-ink-subtle)] text-[11px]">Buffer / review day</p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {slot.tasks.map((t) => (
+                      <li key={t.module_id} className="rounded-[4px] border border-[var(--bb-border)] p-1.5">
+                        <div className="font-medium leading-snug">{t.title}</div>
+                        <div className="font-data text-[10px] text-[var(--bb-ink-subtle)]">{t.track_id} · {t.difficulty} · {t.estimated_minutes}m</div>
+                        <div className="text-[10px] text-[var(--bb-ink-muted)] mt-0.5">{t.reasons?.[0]}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {planner.revision_reminders?.length > 0 && (
+            <div className="bb-dossier-card p-3 text-xs space-y-1">
+              <div className="bb-label-caps">Spaced Revision & Reassessment Reminders</div>
+              {planner.revision_reminders.map((r) => (
+                <div key={r.module_id} className="text-[var(--bb-ink-muted)]">
+                  <strong>{r.title}</strong> ({r.skill_id}) — completed {r.days_since_completion}d ago · {r.recommended_action}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 13 Learning Tracks, Interactive Virtual Labs, Playgrounds & Weekly Checkpoints */}
+      <section className="space-y-4 border-t border-[var(--bb-border)] pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-editorial text-2xl font-semibold inline-flex items-center gap-2">
+            <Code2 className="h-5 w-5 text-[var(--bb-cobalt-text)]" aria-hidden="true" />
+            13 Learning Tracks, Virtual Labs & Checkpoints ({progress?.completed_count || 0}/{progress?.total_modules || 0})
+          </h2>
+          {modMsg && <span className="font-data text-xs text-[var(--bb-lime-ink)]">{modMsg}</span>}
+        </div>
+
+        {/* Filter Controls across 13 tracks, level, type, and search */}
+        <div className="bb-dossier-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <label className="space-y-1">
+            <span className="bb-label-caps">Learning Track (13 Paths)</span>
+            <select value={trackFilter} onChange={(e) => setTrackFilter(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 font-data text-xs">
+              <option value="ALL">All 13 Learning Tracks</option>
+              {(tracksMeta.length > 0 ? tracksMeta : progress?.track_summary || []).map((t) => (
+                <option key={t.track_id} value={t.track_id}>{t.track_id}: {t.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="bb-label-caps">Difficulty Level</span>
+            <select value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 font-data text-xs">
+              <option value="all">All Levels</option>
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="advanced">Advanced</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="bb-label-caps">Activity Type</span>
+            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 font-data text-xs">
+              <option value="all">All Types</option>
+              <option value="lesson">Lesson</option>
+              <option value="virtual_lab">Virtual Laboratory</option>
+              <option value="mini_project">Mini Project</option>
+              <option value="checkpoint">Checkpoint</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="bb-label-caps">Search Topics / Skills</span>
+            <input value={moduleQuery} onChange={(e) => setModuleQuery(e.target.value)} placeholder="e.g. SQL, SSRF, Circuit, Financial..." className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 text-xs" />
+          </label>
+        </div>
+
+        {/* 13 Track Progress Strip */}
+        {(progress?.track_summary || []).length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {progress.track_summary.map((ts) => (
+              <button
+                key={ts.track_id}
+                type="button"
+                onClick={() => setTrackFilter(trackFilter === ts.track_id ? 'ALL' : ts.track_id)}
+                className={`rounded-[4px] border px-2 py-1 font-data text-[10px] cursor-pointer ${trackFilter === ts.track_id ? 'border-[var(--bb-cobalt)] bg-[var(--bb-cobalt)] text-white' : 'border-[var(--bb-border)] bg-[var(--bb-surface-elevated)]'}`}
+              >
+                {ts.track_id} {ts.name.split(' ')[0]} ({ts.completed}/{ts.total})
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {(progress?.modules || [])
+            .filter((m) => trackFilter === 'ALL' || m.track_id === trackFilter)
+            .filter((m) => levelFilter === 'all' || m.level === levelFilter)
+            .filter((m) => typeFilter === 'all' || m.module_type === typeFilter || (typeFilter === 'checkpoint' && m.module_type === 'weekly_checkpoint') || (typeFilter === 'virtual_lab' && m.module_type === 'coding_playground'))
+            .filter((m) => {
+              const q = moduleQuery.trim().toLowerCase()
+              if (!q) return true
+              return `${m.title} ${m.track_name} ${m.skill_id} ${m.content?.summary || ''}`.toLowerCase().includes(q)
+            })
+            .map((m) => (
+              <div key={m.module_id} className="bb-dossier-card p-4 space-y-2">
+                <div className="flex justify-between items-start gap-2">
+                  <div>
+                    <span className="font-data text-[10px] uppercase text-[var(--bb-ink-subtle)]">
+                      {m.track_id} · {m.level || 'beginner'} · {m.module_type.replaceAll('_', ' ')} · {m.skill_id} · {m.estimated_minutes}m
+                    </span>
+                    <h3 className="font-editorial text-lg font-semibold">{m.title}</h3>
+                  </div>
+                  <span className={`font-data text-xs ${m.status === 'completed' ? 'text-[var(--bb-lime-ink)]' : 'text-[var(--bb-ink-muted)]'}`}>
+                    {m.status === 'completed' ? `Done (${m.score}%)` : m.status === 'in_progress' ? 'In Progress' : 'Pending'}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--bb-ink-muted)]">{m.content?.summary || m.content?.task || m.content?.lab_task || m.content?.checkpoint_prompt}</p>
+                {m.content?.real_world_example && (
+                  <p className="text-[11px] text-[var(--bb-ink-subtle)]"><strong>Real-world note:</strong> {m.content.real_world_example}</p>
+                )}
+                <div className="flex items-center gap-2 pt-1">
+                  <button type="button" onClick={() => openModuleWorkspace(m)} className="bb-btn-titanium px-3 py-1 text-xs cursor-pointer">
+                    {m.module_type === 'virtual_lab' ? 'Open Virtual Lab' : 'Open Activity'}
+                  </button>
+                  {m.attempts_count > 0 && <span className="font-data text-[10px] text-[var(--bb-ink-subtle)]">Attempts: {m.attempts_count}</span>}
+                </div>
+              </div>
+            ))}
         </div>
 
         {activeModule && (
-          <form onSubmit={handleCompleteModule} className="bb-dossier-card p-5 space-y-3 bg-[var(--bb-surface-elevated)]">
-            <div className="font-editorial text-xl font-semibold">{activeModule.title}</div>
-            <p className="text-xs text-[var(--bb-ink-muted)]">{activeModule.content?.task || activeModule.content?.lab_task || activeModule.content?.checkpoint_prompt || activeModule.content?.micro_check}</p>
-            <textarea rows={4} required value={modSubmission} onChange={(e) => setModSubmission(e.target.value)} className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface)] p-2 font-data text-xs" />
-            <div className="flex gap-2">
+          <form onSubmit={(e) => handleCompleteModule(e, 'complete')} className="bb-dossier-card p-5 space-y-3 bg-[var(--bb-surface-elevated)]">
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <div className="bb-label-caps">{activeModule.track_id} · {activeModule.level} · {activeModule.module_type.replaceAll('_', ' ')}</div>
+                <div className="font-editorial text-xl font-semibold">{activeModule.title}</div>
+              </div>
+              {activeModule.content?.lab_spec && (
+                <span className="rounded-[4px] border border-[var(--bb-border-strong)] px-2 py-0.5 font-data text-[10px]">
+                  Mode: {activeModule.content.lab_spec.execution_mode} (No Host Execution)
+                </span>
+              )}
+            </div>
+
+            {activeModule.content?.objectives?.length > 0 && (
+              <ul className="list-disc pl-5 text-xs text-[var(--bb-ink-muted)]">
+                {activeModule.content.objectives.map((o) => <li key={o}>{o}</li>)}
+              </ul>
+            )}
+
+            {activeModule.content?.lab_spec?.scenario && (
+              <pre className="whitespace-pre-wrap rounded-[4px] border border-[var(--bb-border)] bg-[var(--bb-surface)] p-3 font-data text-xs">
+                {activeModule.content.lab_spec.scenario}
+              </pre>
+            )}
+
+            <p className="text-xs font-medium">
+              {activeModule.content?.practice_question?.prompt || activeModule.content?.task || activeModule.content?.lab_task || activeModule.content?.checkpoint_prompt || activeModule.content?.micro_check}
+            </p>
+
+            {(activeModule.content?.lab_spec?.fields || []).map((f) => (
+              <label key={f.key} className="block text-xs space-y-1">
+                <span className="font-medium">{f.label}</span>
+                <input
+                  value={labInputs[f.key] || ''}
+                  onChange={(e) => setLabInputs((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                  placeholder={f.placeholder}
+                  className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface)] px-2.5 py-1.5 font-data text-xs"
+                />
+              </label>
+            ))}
+
+            <textarea
+              rows={activeModule.content?.lab_spec?.starter_code ? 6 : 3}
+              value={modSubmission}
+              onChange={(e) => setModSubmission(e.target.value)}
+              placeholder={activeModule.content?.lab_spec?.fields ? 'Optional reasoning / explanation notes...' : 'Enter your code or concise structured response...'}
+              className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface)] p-2 font-data text-xs"
+            />
+
+            {modEval && (
+              <div className="rounded-[4px] border border-[var(--bb-border)] bg-[var(--bb-surface)] p-3 text-xs space-y-1">
+                <div className="font-semibold">Evaluation ({modEval.score}% · {modEval.execution_mode})</div>
+                {(modEval.checks || []).map((c) => (
+                  <div key={c.label} className={c.passed ? 'text-[var(--bb-lime-ink)]' : 'text-[var(--bb-amber-ink)]'}>
+                    {c.passed ? 'PASS' : 'CHECK'}: {c.label}
+                  </div>
+                ))}
+                {(modEval.feedback || []).map((f, idx) => <div key={idx} className="text-[var(--bb-ink-muted)]">{f}</div>)}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
               <button type="submit" className="bb-btn-cobalt px-4 py-1.5 text-xs cursor-pointer">Submit Practice</button>
-              <button type="button" onClick={() => setActiveModule(null)} className="bb-btn-titanium px-3 py-1.5 text-xs cursor-pointer">Cancel</button>
+              <button type="button" onClick={() => handleCompleteModule(null, 'save_draft')} className="bb-btn-titanium px-3 py-1.5 text-xs cursor-pointer">Save Draft</button>
+              <button type="button" onClick={() => handleCompleteModule(null, 'reset')} className="bb-btn-titanium px-3 py-1.5 text-xs cursor-pointer">Reset & Retry</button>
+              <button type="button" onClick={() => setActiveModule(null)} className="bb-btn-titanium px-3 py-1.5 text-xs cursor-pointer">Close</button>
             </div>
           </form>
         )}
       </section>
 
-      {/* Strictly Isolated Engagement: Streaks, XP, Leagues & Opt-in Community */}
+      {/* Strictly Isolated Engagement: Streaks, Badges, Weekly Challenge & Opt-in Community */}
       <section className="space-y-4 border-t border-[var(--bb-border)] pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-editorial text-2xl font-semibold inline-flex items-center gap-2">
             <Flame className="h-5 w-5 text-[var(--bb-amber)]" aria-hidden="true" />
-            Streaks, Leagues & Opt-In Community
+            Streaks, Badges & Opt-In Community
           </h2>
-          <span className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--bb-amber)] px-2.5 py-1 font-data text-[11px] text-[var(--bb-amber-ink)]">
-            <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-            XP & streaks NEVER count as verified skill evidence
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--bb-amber)] px-2.5 py-1 font-data text-[11px] text-[var(--bb-amber-ink)]">
+              <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+              XP & streaks NEVER count as verified skill evidence
+            </span>
+            <button
+              type="button"
+              onClick={() => handleToggleSocial(!(engagement?.social_features_enabled ?? true), false)}
+              className="bb-btn-titanium px-2.5 py-1 text-xs cursor-pointer"
+            >
+              {engagement?.social_features_enabled === false ? 'Enable Social & Leagues' : 'Disable Social & Leagues'}
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -771,35 +1060,62 @@ export default function JourneyHubPage() {
               </button>
             </div>
 
-            <div className="border-t border-[var(--bb-border)] pt-3">
-              <div className="bb-label-caps mb-2 inline-flex items-center gap-1"><Award className="h-3.5 w-3.5" aria-hidden="true" /> Opt-In Leaderboard</div>
-              <div className="divide-y divide-[var(--bb-border)] text-xs font-data">
-                {leaderboard.slice(0, 5).map((r) => (
-                  <div key={r.learner_id} className="py-1.5 flex justify-between">
-                    <span>#{r.rank} {r.learner_id} ({r.league})</span>
-                    <span>{r.xp} XP · {r.current_streak_days}d</span>
+            {engagement?.weekly_challenge && (
+              <div className="rounded-[4px] border border-[var(--bb-border)] p-2.5 text-xs space-y-1">
+                <div className="flex justify-between font-data text-[11px]">
+                  <span>{engagement.weekly_challenge.title}</span>
+                  <span>{engagement.weekly_challenge.completed}/{engagement.weekly_challenge.target} ({engagement.weekly_challenge.pct}%)</span>
+                </div>
+              </div>
+            )}
+
+            {engagement?.badges?.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {engagement.badges.map((b) => (
+                  <span key={b.id} className={`rounded-[4px] border px-2 py-1 text-[11px] font-data ${b.earned ? 'border-[var(--bb-lime)] text-[var(--bb-lime-ink)]' : 'border-[var(--bb-border)] text-[var(--bb-ink-subtle)]'}`}>
+                    {b.earned ? 'Earned' : 'Locked'}: {b.title}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {engagement?.social_features_enabled !== false && (
+              <div className="border-t border-[var(--bb-border)] pt-3">
+                <div className="bb-label-caps mb-2 inline-flex items-center gap-1"><Award className="h-3.5 w-3.5" aria-hidden="true" /> Opt-In Leaderboard</div>
+                <div className="divide-y divide-[var(--bb-border)] text-xs font-data">
+                  {leaderboard.slice(0, 5).map((r) => (
+                    <div key={r.learner_id} className="py-1.5 flex justify-between">
+                      <span>#{r.rank} {r.learner_id} ({r.league})</span>
+                      <span>{r.xp} XP · {r.current_streak_days}d</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {engagement?.social_features_enabled === false ? (
+            <div className="bb-dossier-card p-5 text-xs text-[var(--bb-ink-muted)] flex items-center">
+              Social sharing and competitive leaderboards are disabled for your account. Your private learning streaks and assessments continue normally.
+            </div>
+          ) : (
+            <div className="bb-dossier-card p-5 space-y-3">
+              <div className="bb-label-caps">Opt-In Proof & Milestone Sharing Community</div>
+              <form onSubmit={handleCreatePost} className="space-y-2">
+                <input value={postTitle} onChange={(e) => setPostTitle(e.target.value)} placeholder="Share a milestone or study note..." className="w-full rounded-[4px] border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs" />
+                <textarea rows={2} value={postBody} onChange={(e) => setPostBody(e.target.value)} placeholder="What did you build or learn?" className="w-full rounded-[4px] border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs" />
+                <button type="submit" className="bb-btn-titanium px-3 py-1.5 text-xs cursor-pointer">Share Publicly (Opt-In)</button>
+              </form>
+              <div className="space-y-2 max-h-48 overflow-y-auto pt-2">
+                {posts.map((p) => (
+                  <div key={p.post_id} className="rounded-[4px] border border-[var(--bb-border)] p-2.5 text-xs">
+                    <div className="font-semibold">{p.title} <span className="font-data text-[10px] text-[var(--bb-ink-subtle)]">by {p.learner_id}</span></div>
+                    <p className="text-[var(--bb-ink-muted)] mt-0.5">{p.body}</p>
                   </div>
                 ))}
               </div>
             </div>
-          </div>
-
-          <div className="bb-dossier-card p-5 space-y-3">
-            <div className="bb-label-caps">Opt-In Proof Sharing Community</div>
-            <form onSubmit={handleCreatePost} className="space-y-2">
-              <input value={postTitle} onChange={(e) => setPostTitle(e.target.value)} placeholder="Share a milestone or study note..." className="w-full rounded-[4px] border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs" />
-              <textarea rows={2} value={postBody} onChange={(e) => setPostBody(e.target.value)} placeholder="What did you build or learn?" className="w-full rounded-[4px] border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs" />
-              <button type="submit" className="bb-btn-titanium px-3 py-1.5 text-xs cursor-pointer">Share Publicly (Opt-In)</button>
-            </form>
-            <div className="space-y-2 max-h-48 overflow-y-auto pt-2">
-              {posts.map((p) => (
-                <div key={p.post_id} className="rounded-[4px] border border-[var(--bb-border)] p-2.5 text-xs">
-                  <div className="font-semibold">{p.title} <span className="font-data text-[10px] text-[var(--bb-ink-subtle)]">by {p.learner_id}</span></div>
-                  <p className="text-[var(--bb-ink-muted)] mt-0.5">{p.body}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       </section>
     </div>
