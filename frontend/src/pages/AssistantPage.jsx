@@ -7,19 +7,31 @@ import { HoldToConfirmButton } from '../components/InteractiveControls'
 import { useMotionMode } from '../context/MotionContext'
 import { motion, AnimatePresence } from 'motion/react'
 
-const SUGGESTED = [
-  'Explain my Proof Graph and Evidence Receipts.',
-  'What skills have I demonstrated and am I eligible for a credential?',
-  'Explain my recent interview feedback and mistakes.',
-  'Recommend lessons and explain Python mutable defaults with a practice exercise.',
-  'How should I plan my weekly study schedule and missing prerequisites?',
-  'ಪೈಥಾನ್ ಮತ್ತು SQL ಕೌಶಲ್ಯಗಳು',
-]
+const SUGGESTED_BY_MODE = {
+  learner: [
+    'Explain my Proof Graph and Evidence Receipts.',
+    'What skills have I demonstrated and am I eligible for a credential?',
+    'Explain my recent interview feedback and mistakes.',
+    'Recommend lessons and explain Python mutable defaults with a practice exercise.',
+    'How should I plan my weekly study schedule and missing prerequisites?',
+    'ಪೈಥಾನ್ ಮತ್ತು SQL ಕೌಶಲ್ಯಗಳು',
+  ],
+  recruiter: [
+    'Summarize authorized candidate evidence, freshness and follow-up interview questions.',
+    'Compare candidates on verified skills and missing role competencies.',
+  ],
+  reviewer: [
+    'Summarize reviewer calibration discrepancies, rubric version and open review queue.',
+    'Highlight any unverified claims or conflicting proof blockers for review.',
+  ],
+}
 
 export default function AssistantPage() {
   const { mode, config } = useMotionMode()
   const [statusInfo, setStatusInfo] = useState(null)
   const [language, setLanguage] = useState('en')
+  const [copilotMode, setCopilotMode] = useState('learner')
+  const [compareLearnerId, setCompareLearnerId] = useState('L030')
   const [sessionId, setSessionId] = useState(null)
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
@@ -67,7 +79,13 @@ export default function AssistantPage() {
       const sid = await ensureSession()
       setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: msg, citations: [] }])
       setInput('')
-      const res = await api.sendChatMessage(sid, { learner_id: 'L050', language, message: msg })
+      const res = await api.sendChatMessage(sid, {
+        learner_id: 'L050',
+        language,
+        message: msg,
+        copilot_mode: copilotMode,
+        compare_learner_id: copilotMode === 'recruiter' ? compareLearnerId : undefined,
+      })
       setMessages((prev) => [
         ...prev,
         {
@@ -92,16 +110,35 @@ export default function AssistantPage() {
     <div className="mx-auto max-w-4xl px-4 py-8 md:px-8 space-y-6">
       <div className="border-b border-[var(--bb-border)] pb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="bb-label-caps">Section 07 · Grounded Read-Only RAG Assistant</div>
+          <div className="bb-label-caps">Innovation #5 & Section 07 · Binary Evidence Copilot</div>
           <h1 className="font-editorial text-4xl font-semibold mt-1">Career Assistant</h1>
         </div>
-        <div className="inline-flex rounded-[4px] border border-[var(--bb-border-strong)] p-0.5 bg-[var(--bb-surface-elevated)]">
-          {[['en', 'English'], ['kn', 'ಕನ್ನಡ'], ['hi', 'हिन्दी']].map(([c, lbl]) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-[4px] border border-[var(--bb-border-strong)] p-0.5 bg-[var(--bb-surface-elevated)] text-xs">
+            {[['learner', 'Learner'], ['recruiter', 'Recruiter'], ['reviewer', 'Reviewer']].map(([mKey, lbl]) => (
+              <button
+                key={mKey}
+                type="button"
+                onClick={() => setCopilotMode(mKey)}
+                className={`px-2.5 py-1 rounded-[3px] cursor-pointer ${copilotMode === mKey ? 'bg-[var(--bb-cobalt)] text-white font-medium' : 'text-[var(--bb-ink)]'}`}
+              >
+                {lbl} Copilot
+              </button>
+            ))}
+          </div>
+          {copilotMode === 'recruiter' && (
+            <select aria-label="Compare candidate" value={compareLearnerId} onChange={(e) => setCompareLearnerId(e.target.value)} className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1 font-data text-xs">
+              {['L030', 'L051', 'L016', 'L001'].map((id) => <option key={id} value={id}>vs {id}</option>)}
+            </select>
+          )}
+          <div className="inline-flex rounded-[4px] border border-[var(--bb-border-strong)] p-0.5 bg-[var(--bb-surface-elevated)]">
+            {[['en', 'English'], ['kn', 'ಕನ್ನಡ'], ['hi', 'हिन्दी']].map(([c, lbl]) => (
             <button key={c} type="button" onClick={() => setLanguage(c)} className={`relative px-3 py-1 text-xs cursor-pointer ${language === c ? 'text-white font-medium' : 'text-[var(--bb-ink)]'}`}>
               {language === c && <PillIndicator layoutId="chat-lang-pill" />}
               <span className="relative z-10">{lbl}</span>
             </button>
           ))}
+          </div>
         </div>
       </div>
 
@@ -149,7 +186,7 @@ export default function AssistantPage() {
 
       {/* Suggested questions */}
       <div className="flex flex-wrap gap-2">
-        {SUGGESTED.map((q) => (
+        {(SUGGESTED_BY_MODE[copilotMode] || SUGGESTED_BY_MODE.learner).map((q) => (
           <button
             key={q}
             type="button"

@@ -1,6 +1,6 @@
 # Beyond Binary 2.0 — Task Checklist
 
-> **Execution Rule**: Phases 0, 1, 2, and 3 are complete and verified. Phases 4–8 remain pending explicit user approval.
+> **Execution Rule**: Phases 0, 1, 2, 3, and 4 are complete and verified. Phases 5–8 remain pending explicit user approval.
 
 ## Phase 0: Critical Security Remediation & Bug Fixes (Pre-Feature Gate) — COMPLETE
 - [x] **SEC-01**: Enforced `g.auth_user`, fail-closed auth gate, explicit public endpoints, and owner/org/role checks in `backend/app.py` and `backend/middleware/auth.py`.
@@ -44,10 +44,15 @@
 - [x] Expanded Binary AI Learning Companion (`backend/services/rag_context.py`, `backend/services/rag_assistant.py`, `frontend/src/pages/AssistantPage.jsx`) with learning/interview progress summaries, concept/lesson/schedule/mistake guidance, and hidden grading rubric / private test case injection blocking.
 - [x] Added `backend/tests/test_phase3_learning_interviews.py` (`6` new backend tests), `frontend/src/test/phase3_learning_ui.test.jsx` (`3` new Vitest tests), and `frontend/e2e/phase3_learning.spec.mjs`; verified `pytest` (`83 passed`), `eslint` (`0` errors, `0` warnings), `vitest` (`21 passed` across `7` files), `vite build`, Playwright E2E (`4 passed`), and multi-viewport `0` overflow (`1366px`, `1280px`, `1024px`, `768px`, `390px`).
 
-## Phase 4: Passports, Portable Bundles, Proof Freshness & Simulator (Pending Approval)
-- [ ] Add standalone printable HTML dossier export in `backend/services/portable_bundle.py` and `frontend/src/pages/PassportPage.jsx`.
-- [ ] Add interactive node-type filtering & simulator preset buttons in `frontend/src/pages/ProofGraphPage.jsx`.
-- [ ] Add recruiter-side Binary Evidence Copilot prompts in `backend/services/rag_assistant.py` & `frontend/src/pages/AssistantPage.jsx`.
+## Phase 4: Beyond Binary Original Innovations — COMPLETE
+- [x] **Beyond Binary Proof Graph 2.0 (`proof_graph.py`, `ProofGraphPage.jsx`)**: Added full node coverage (`learner`, `claim`, `skill`, `artifact`, `assessment`, `interview`, `receipt`, `credential`, `role`), DFS provenance chains, BFS 2-hop neighborhoods, conflict/duplicate detection, interactive SVG zoom/pan/filters, inspector panel, and accessible table/list alternative.
+- [x] **Evidence Receipt 2.0 (`evidence_receipts.py`, `innovations.py`, `ProofGraphPage.jsx`)**: Added side-by-side comparison (`GET /api/innovations/evidence-receipts/<id>/compare`), immutable reviewer feedback/dispute notes (`POST .../feedback`), JSON download, and separation of SHA-256 integrity vs human approval.
+- [x] **Career Readiness Simulator 2.0 (`readiness_simulator.py`, `ProofGraphPage.jsx`)**: Added 3 strategy comparisons (`balanced_weekly`, `essential_first`, `intensive_fast_track`), essential vs optional gap breakdown, greedy prioritized improvements, strict actual-vs-hypothetical separation, and non-prediction disclaimer.
+- [x] **Role Challenge Studio 2.0 (`innovations.py`, `RecruiterPage.jsx`)**: Added question formats, time limits, AI-drafted approval gate (`POST .../review`), publish/unpublish (`PATCH .../role-challenge-studio/<id>`), version history, and private rubric key stripping for learners.
+- [x] **Binary Evidence Copilot (`chat.py`, `rag_assistant.py`, `AssistantPage.jsx`)**: Added RBAC-enforced Learner, Recruiter (candidate comparison & follow-up recommendations with discoverable check), and Reviewer (calibration discrepancy & rubric) modes without autonomous hiring decisions.
+- [x] **Proof Freshness Engine 2.0 & Reviewer Calibration 2.0 (`proof_freshness.py`, `reviewer_calibration.py`, `AdminPage.jsx`)**: Added 6 lifecycle states (`fresh`, `aging`, `stale`, `expired_credential`, `revoked_credential`, `unverified_claim`), category half-life policies, historical score preservation, versioned rubrics (`bb-cal-rubric-v2.0`), anonymization option, and appeal-integrated review queue.
+- [x] **Portable Proof Bundle 2.0 & Skill Passport (`portable_bundle.py`, `PassportPage.jsx`)**: Added selective credential/receipt inclusion, bundle preview, canonical number-normalized SHA-256 manifest verification, standalone printable HTML dossier export, and offline revocation caveat.
+- [x] **Phase 4 Tests & Verification**: Added `backend/tests/test_phase4_innovations.py` (`7` tests), `frontend/src/test/phase4_innovations_ui.test.jsx` (`3` tests), and `frontend/e2e/phase4_innovations.spec.mjs`; verified `pytest` (`90 passed`), `eslint` (`0` errors, `0` warnings), `vitest` (`24 passed` across `8` files), `vite build`, Playwright (`5 passed`), and 5-viewport `0` overflow (`1366px`–`390px`).
 
 ## Phase 5: Advanced Recruitment & Placement Officer Parity (Pending Approval)
 - [ ] Add Learner Recruitment Inbox (offers accept/decline, schedules, messages, rejection feedback) in `frontend/src/pages/LearnerPage.jsx`.

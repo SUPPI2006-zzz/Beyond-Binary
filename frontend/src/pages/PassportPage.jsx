@@ -11,17 +11,27 @@ export default function PassportPage() {
   const [issueState, setIssueState] = useState('idle')
   const [error, setError] = useState(null)
   const [bundleVerifyRes, setBundleVerifyRes] = useState(null)
+  const [bundlePreview, setBundlePreview] = useState(null)
+  const [receipts, setReceipts] = useState([])
+  const [selectedCreds, setSelectedCreds] = useState([])
+  const [selectedReceipts, setSelectedReceipts] = useState([])
   const [historyByCred, setHistoryByCred] = useState({})
 
   const load = async (lid) => {
     setError(null)
     try {
-      const [pRes, eRes] = await Promise.all([
+      const [pRes, eRes, rRes] = await Promise.all([
         api.learnerCredentials(lid),
         api.credentialEligibility(lid),
+        api.evidenceReceipts(lid).catch(() => ({ data: [] })),
       ])
       setPassport(pRes.data)
       setEligibility(eRes.data)
+      const creds = pRes.data?.verified_credentials || []
+      const rcps = rRes?.data || []
+      setReceipts(rcps)
+      setSelectedCreds(creds.map((c) => c.credential_id))
+      setSelectedReceipts(rcps.slice(0, 5).map((r) => r.receipt_id))
     } catch (err) {
       setError(err.message)
     }
@@ -62,9 +72,27 @@ export default function PassportPage() {
     }
   }
 
+  const handlePreviewBundle = async () => {
+    try {
+      const res = await api.customPortableBundle(learnerId, {
+        selected_credential_ids: selectedCreds,
+        selected_receipt_ids: selectedReceipts,
+      })
+      setBundlePreview(res.data)
+      const ver = await api.verifyPortableBundle(res.data)
+      setBundleVerifyRes(ver.data)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   const handleDownloadPortableBundle = async () => {
     try {
-      const res = await api.portableBundle(learnerId)
+      const res = await api.customPortableBundle(learnerId, {
+        selected_credential_ids: selectedCreds,
+        selected_receipt_ids: selectedReceipts,
+      })
+      setBundlePreview(res.data)
       const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -74,6 +102,29 @@ export default function PassportPage() {
       URL.revokeObjectURL(url)
       const ver = await api.verifyPortableBundle(res.data)
       setBundleVerifyRes(ver.data)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  const handleDownloadHtmlBundle = async () => {
+    try {
+      const htmlText = await fetch('/api/innovations/portable-bundle/' + learnerId, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          selected_credential_ids: selectedCreds,
+          selected_receipt_ids: selectedReceipts,
+          format: 'html',
+        }),
+      }).then((r) => r.text())
+      const blob = new Blob([htmlText], { type: 'text/html' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `portable-proof-dossier-${learnerId}.html`
+      a.click()
+      URL.revokeObjectURL(url)
     } catch (err) {
       setError(err.message)
     }
@@ -102,11 +153,52 @@ export default function PassportPage() {
       {/* Verified Credentials */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-editorial text-2xl font-semibold">Verified Credentials</h2>
-          <button type="button" onClick={handleDownloadPortableBundle} className="bb-btn-cobalt px-3 py-1.5 text-xs font-medium cursor-pointer">
-            Export & Verify Portable Proof Bundle
-          </button>
+          <h2 className="font-editorial text-2xl font-semibold">Verified Credentials & Portable Proof Bundle</h2>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={handlePreviewBundle} className="bb-btn-titanium px-3 py-1.5 text-xs font-medium cursor-pointer">
+              Preview Selective Bundle
+            </button>
+            <button type="button" onClick={handleDownloadPortableBundle} className="bb-btn-cobalt px-3 py-1.5 text-xs font-medium cursor-pointer">
+              Export & Verify JSON Bundle
+            </button>
+            <button type="button" onClick={handleDownloadHtmlBundle} className="bb-btn-titanium px-3 py-1.5 text-xs font-medium cursor-pointer">
+              Download Printable HTML Dossier
+            </button>
+          </div>
         </div>
+        {(receipts.length > 0 || (passport?.verified_credentials || []).length > 0) && (
+          <div className="bb-dossier-card p-3 text-xs space-y-2">
+            <div className="bb-label-caps">Selective Inclusion Controls (Excludes Private Interviews & Keys by Default)</div>
+            <div className="flex flex-wrap gap-3">
+              {(passport?.verified_credentials || []).map((c) => (
+                <label key={c.credential_id} className="inline-flex items-center gap-1.5 font-data">
+                  <input
+                    type="checkbox"
+                    checked={selectedCreds.includes(c.credential_id)}
+                    onChange={(e) => setSelectedCreds((prev) => e.target.checked ? [...prev, c.credential_id] : prev.filter((x) => x !== c.credential_id))}
+                  />
+                  {c.credential_id} ({c.skill_id})
+                </label>
+              ))}
+              {receipts.slice(0, 6).map((r) => (
+                <label key={r.receipt_id} className="inline-flex items-center gap-1.5 font-data">
+                  <input
+                    type="checkbox"
+                    checked={selectedReceipts.includes(r.receipt_id)}
+                    onChange={(e) => setSelectedReceipts((prev) => e.target.checked ? [...prev, r.receipt_id] : prev.filter((x) => x !== r.receipt_id))}
+                  />
+                  {r.receipt_id} ({r.skill_id || r.source_type})
+                </label>
+              ))}
+            </div>
+            {bundlePreview && (
+              <div className="rounded border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] p-2.5 font-data text-[11px] space-y-1">
+                <div>Manifest Root SHA-256: <code>{bundlePreview.manifest_root_hash?.slice(0, 32)}…</code> · Credentials: {bundlePreview.credentials?.length || 0} · Receipts: {bundlePreview.evidence_receipts?.length || 0}</div>
+                <div className="text-[var(--bb-ink-muted)]">{bundlePreview.issuer_info?.offline_limitation}</div>
+              </div>
+            )}
+          </div>
+        )}
         {bundleVerifyRes && (
           <div className="rounded-[4px] border border-[var(--bb-lime)] bg-[var(--bb-surface-attention)] p-3 font-data text-xs">
             Portable Proof Bundle Verified: {bundleVerifyRes.valid ? 'VALID' : 'INVALID'} · Manifest SHA-256: {bundleVerifyRes.manifest_integrity_valid ? 'OK' : 'FAIL'} · Credentials: {bundleVerifyRes.credentials_checked} · Receipts: {bundleVerifyRes.receipts_count}

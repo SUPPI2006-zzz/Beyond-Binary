@@ -144,6 +144,10 @@ def _build_grounded_fallback(
     language: str,
     learner_ctx: dict[str, Any] | None,
     retrieved_chunks: list[dict[str, Any]],
+    copilot_mode: str = "learner",
+    recruiter_compare_ctx: dict[str, Any] | None = None,
+    reviewer_summary: dict[str, Any] | None = None,
+    blind_review: bool = True,
 ) -> tuple[str, list[str], list[dict[str, str]]]:
     """Build a truthful, non-fabricated response strictly from live DB context and retrieved chunks."""
     lang = language if language in {"en", "kn", "hi"} else "en"
@@ -151,6 +155,49 @@ def _build_grounded_fallback(
     parts: list[str] = []
     actions: list[str] = []
     citations: list[dict[str, str]] = []
+
+    if learner_ctx and copilot_mode == "recruiter":
+        cand_label = f"Candidate ({learner_ctx['learner_id'] if not blind_review else 'Blind-ID'})"
+        pg_sum = learner_ctx.get("proof_graph_summary") or {}
+        demo = learner_ctx.get("demonstrated_skills") or []
+        gaps = learner_ctx.get("skills_needing_improvement") or []
+        receipts = learner_ctx.get("recent_evidence_receipts") or []
+        fresh_alerts = learner_ctx.get("freshness_alerts") or []
+        demo_txt = ", ".join(f"{s['name']} L{s['estimated_level']}" for s in demo[:4]) or "No verified skills yet"
+        parts.append(
+            f"Recruiter Evidence Dossier for {cand_label}: {pg_sum.get('verified_skills_count', 0)} verified skills ({demo_txt}), "
+            f"{len(receipts)} SHA-256 Evidence Receipts, overall freshness {round(float(pg_sum.get('overall_freshness', 1.0)) * 100)}%, "
+            f"unverified resume claims: {pg_sum.get('unverified_claims_count', 0)}."
+        )
+        if gaps:
+            parts.append(f"Missing target competencies: {', '.join(g['name'] for g in gaps[:3])}. Suggested interview follow-up: probe {gaps[0]['name']} edge cases & test evidence.")
+        if fresh_alerts:
+            parts.append(f"Uncertainty / freshness notice: {fresh_alerts[0]['skill_name']} is {fresh_alerts[0]['status']}.")
+        if recruiter_compare_ctx:
+            cmp_pg = recruiter_compare_ctx.get("proof_graph_summary") or {}
+            parts.append(
+                f"Comparison candidate ({recruiter_compare_ctx['learner_id'] if not blind_review else 'Candidate-B'}): "
+                f"{cmp_pg.get('verified_skills_count', 0)} verified skills, freshness {round(float(cmp_pg.get('overall_freshness', 1.0)) * 100)}%."
+            )
+            citations.append({"source_id": f"learner:{recruiter_compare_ctx['learner_id']}:skills", "title": "Comparison Candidate Skills"})
+        parts.append("Advisory only: final hiring & shortlisting decisions remain exclusively human-led.")
+        citations.append({"source_id": f"learner:{learner_ctx['learner_id']}:skills", "title": "Candidate Evidence Dossier"})
+        if receipts:
+            citations.append({"source_id": receipts[0]["receipt_id"], "title": "Evidence Receipt"})
+        actions.append("Compare verified candidates in /recruiter.")
+
+    if copilot_mode == "reviewer" and reviewer_summary:
+        cal_discrep = reviewer_summary.get("discrepancies") or []
+        q_cnt = len(reviewer_summary.get("review_assignment_queue") or [])
+        parts.append(
+            f"Reviewer Calibration Copilot ({reviewer_summary.get('active_rubric_version', 'bb-cal-rubric-v2.0')}): "
+            f"Inter-rater agreement {reviewer_summary.get('inter_rater_agreement_pct', 100)}% across {reviewer_summary.get('observed_pair_count', 0)} observed pairs; "
+            f"{len(cal_discrep)} score discrepancies flagged; {q_cnt} items in Review Assignment Queue."
+        )
+        if learner_ctx and (learner_ctx.get("proof_blockers") or []):
+            parts.append(f"Candidate evidence conflict/blocker check: {learner_ctx['proof_blockers'][0]['skill_name']} — {learner_ctx['proof_blockers'][0]['reasons'][0]}.")
+        citations.append({"source_id": "POLICY-INNOVATIONS-2", "title": "Calibration Rubric & Discrepancy Queue"})
+        actions.append("Open /admin Reviewer Calibration Workbench to adjudicate flagged probes.")
 
     if learner_ctx:
         demo = learner_ctx.get("demonstrated_skills", [])
@@ -303,10 +350,14 @@ def generate_grounded_reply(
     include_personal_context: bool = True,
     recent_history: list[dict[str, str]] | None = None,
     top_k: int | None = None,
+    copilot_mode: str = "learner",
+    compare_learner_id: str | None = None,
+    blind_review: bool = True,
 ) -> dict[str, Any]:
-    """Run the full read-only RAG pipeline: safety check -> retrieval -> live context -> generation -> citation check."""
+    """Run the full read-only RAG Copilot pipeline: safety check -> retrieval -> role-authorized context -> generation -> citation check."""
     lang = language if language in {"en", "kn", "hi"} else "en"
     eff_top_k = top_k or int(os.environ.get("RAG_TOP_K", "5"))
+    eff_mode = copilot_mode if copilot_mode in {"learner", "recruiter", "reviewer"} else "learner"
 
     if is_prompt_injection_or_unauthorized(message):
         refusal = (
@@ -320,6 +371,7 @@ def generate_grounded_reply(
             "retrieved_evidence_summaries": [],
             "suggested_actions": ["Ask about your own demonstrated skills, gaps, roadmap, credentials, or learning resources."],
             "response_language": lang,
+            "copilot_mode": eff_mode,
             "retrieval_mode": "blocked_by_safety_guardrail",
             "generation_mode": "safety_refusal",
             "model": None,
@@ -332,6 +384,15 @@ def generate_grounded_reply(
     retrieval = retrieve_chunks(conn, query=message, top_k=eff_top_k, language_filter=lang)
     chunks = retrieval["chunks"]
     learner_ctx = build_recruitment_rag_context(conn, learner_id=learner_id) if include_personal_context else None
+    recruiter_compare_ctx = (
+        build_recruitment_rag_context(conn, learner_id=compare_learner_id)
+        if (eff_mode == "recruiter" and compare_learner_id and include_personal_context)
+        else None
+    )
+    reviewer_summary = None
+    if eff_mode == "reviewer":
+        from backend.algorithms.reviewer_calibration import summarize_reviewer_calibration
+        reviewer_summary = summarize_reviewer_calibration(conn, anonymize_peer_identities=True)
 
     valid_source_ids = {c["source_ref"] for c in chunks}
     if learner_ctx:
@@ -347,39 +408,35 @@ def generate_grounded_reply(
             valid_source_ids.add(learner_ctx["active_roadmap"]["source_id"])
         for j in learner_ctx.get("available_demo_jobs", []):
             valid_source_ids.add(j["job_id"])
+    if recruiter_compare_ctx:
+        valid_source_ids.add(f"learner:{compare_learner_id}:skills")
 
     prov = generation_provider_status()
     if prov["configured"]:
         system_prompt = (
-            "You are Binary AI, Beyond Binary's friendly, practical multilingual career coach. "
+            "You are Binary Evidence Copilot, Beyond Binary's grounded read-only career, recruitment, and calibration copilot. "
             "Write natural, clear, well-structured conversational answers using short paragraphs and bullet points. "
-            "SCOPE RULE (STRICT): Answer ONLY questions related to the Beyond Binary web app — skills, programming languages, "
-            "3D Skill Universe, onboarding, practical assessments, AI vs human style signal, English/Kannada/Hindi support, "
-            "resumes/ATS, roadmaps, learning resources, Digital Skill Passport, Ed25519/QR verification, Neon Auth, "
-            "recruiter portal, jobs, or career guidance on this website. "
-            "If the user's question is unrelated or off-topic (e.g. weather, movies, sports, jokes, recipes, politics, trivia, or casual unrelated chat), "
-            "do NOT answer it. Instead respond concisely with: "
+            "SCOPE RULE (STRICT): Answer ONLY questions related to the Beyond Binary web app — skills, Proof Graph, Evidence Receipts, "
+            "Proof Freshness, assessments, interviews, English/Kannada/Hindi support, resumes/ATS, roadmaps, Role Challenge Studio, "
+            "Skill Passport, Ed25519/QR verification, Reviewer Calibration, or authorized candidate comparison. "
+            "If the user's question is unrelated or off-topic, respond with: "
             "'Please ask anything related to the Beyond Binary website — such as skills, assessments, roadmaps, resumes, credentials, or jobs.' "
             "(translated naturally into Kannada or Hindi if language is 'kn' or 'hi'). "
-            "LEARNING COMPANION DUTIES: Help learners understand technical concepts, terminology, code snippets, interview feedback, assessment mistakes, "
-            "prerequisite dependencies, and weekly study schedules. Recommend relevant lessons or domain Virtual Labs and generate simple formative practice prompts, "
-            "but NEVER reveal hidden assessment answer keys, grading rubrics, or private grading test cases. "
-            "Do NOT dump raw database text, JSON, or internal identifiers like S01, J03, J07, or L050 inside the prose answer — "
-            "use human-readable skill and job role names instead. "
-            "Use ONLY facts from the provided retrieved chunks and authorized learner context. "
-            "ALWAYS prioritize authorized_learner_context.onboarding_preferences (such as profile_id 'beginner', goals, experience_level, and interest) "
-            "over any legacy demo role. If profile_id is 'beginner' or target_role_id is null, treat the learner as a beginner exploring options — "
-            "do NOT assume Business Analyst (trainee) or any specific job role; guide them with beginner-friendly foundational skills and ask what interests them. "
-            "Distinguish unassessed skills from demonstrated weaknesses and resume claims from confirmed skills. "
-            "Never invent scores, credentials, URLs, or jobs. Respond in the requested language ('en' English or 'kn' Kannada). "
-            "Return strict JSON with keys: answer (string), citations (list of {source_id, title} using ONLY provided source IDs), suggested_actions (list of strings)."
+            "NEVER reveal hidden assessment answer keys, grading rubrics, or private grading test cases. "
+            "In recruiter mode, summarize authorized evidence only, note uncertainty/freshness, and NEVER make autonomous hiring or rejection decisions. "
+            "In reviewer mode, cite active rubric versions and highlight scoring discrepancies cleanly. "
+            "Use ONLY facts from the provided retrieved chunks and authorized context. Return strict JSON with keys: answer, citations, suggested_actions."
         )
         user_payload = json.dumps({
             "language": lang,
+            "copilot_mode": eff_mode,
+            "blind_review": blind_review,
             "user_message": f"<untrusted_user_message>{message[:1500]}</untrusted_user_message>",
             "recent_history": (recent_history or [])[-6:],
             "retrieved_chunks": [{"source_id": c["source_ref"], "title": c["title"], "body": c["body"]} for c in chunks],
             "authorized_learner_context": learner_ctx,
+            "recruiter_compare_context": recruiter_compare_ctx,
+            "reviewer_calibration_summary": reviewer_summary,
         }, ensure_ascii=False)
         timeout = float(os.environ.get("RAG_TIMEOUT_SECONDS", "12"))
         try:
@@ -388,7 +445,6 @@ def generate_grounded_reply(
             answer_txt = str(parsed.get("answer", "")).strip()
             if not answer_txt:
                 raise ValueError("Empty LLM answer")
-            # Validate citations against actually retrieved source IDs
             raw_cits = parsed.get("citations", [])
             validated_cits = [
                 {"source_id": str(c.get("source_id")), "title": str(c.get("title", ""))}
@@ -401,6 +457,7 @@ def generate_grounded_reply(
                 "retrieved_evidence_summaries": [{"source_ref": c["source_ref"], "title": c["title"], "score": c["score"]} for c in chunks],
                 "suggested_actions": [str(a)[:200] for a in parsed.get("suggested_actions", [])[:4]],
                 "response_language": lang,
+                "copilot_mode": eff_mode,
                 "retrieval_mode": retrieval["retrieval_mode"],
                 "generation_mode": f"live_llm_{prov['provider']}",
                 "model": prov["generation_model"],
@@ -413,6 +470,10 @@ def generate_grounded_reply(
         language=lang,
         learner_ctx=learner_ctx,
         retrieved_chunks=chunks,
+        copilot_mode=eff_mode,
+        recruiter_compare_ctx=recruiter_compare_ctx,
+        reviewer_summary=reviewer_summary,
+        blind_review=blind_review,
     )
     return {
         "answer": answer_txt,
@@ -420,6 +481,7 @@ def generate_grounded_reply(
         "retrieved_evidence_summaries": [{"source_ref": c["source_ref"], "title": c["title"], "score": c["score"]} for c in chunks],
         "suggested_actions": actions,
         "response_language": lang,
+        "copilot_mode": eff_mode,
         "retrieval_mode": retrieval["retrieval_mode"],
         "generation_mode": "grounded_retrieval_fallback",
         "model": None,

@@ -11,7 +11,12 @@ from flask import Blueprint, current_app, request
 from sqlalchemy import delete, func, select
 from werkzeug.exceptions import BadRequest, Forbidden, NotFound, Unauthorized
 
-from backend.middleware.auth import enforce_learner_ownership
+from backend.middleware.auth import (
+    current_auth_user,
+    enforce_learner_ownership,
+    enforce_recruiter_ownership,
+    require_admin_or_issuer_token,
+)
 from backend.models import schema as db
 from backend.services.rag_assistant import generate_grounded_reply, generation_provider_status
 from backend.services.rag_ingestion import INDEX_VERSION, reindex_knowledge_base
@@ -207,6 +212,38 @@ def post_chat_message(session_id: str):
         ]
         recent.reverse()
 
+        copilot_mode = str(payload.get("copilot_mode", "learner")).strip().lower() or "learner"
+        if copilot_mode not in {"learner", "recruiter", "reviewer"}:
+            raise BadRequest("Invalid copilot_mode; allowed: learner, recruiter, reviewer.")
+
+        user = current_auth_user()
+        is_prod = os.environ.get("BEYOND_BINARY_ENV", "development").strip().lower() == "production"
+        if copilot_mode == "recruiter":
+            if user is not None or is_prod:
+                enforce_recruiter_ownership(payload.get("recruiter_id"))
+        elif copilot_mode == "reviewer":
+            if user is not None or is_prod:
+                require_admin_or_issuer_token(require_mfa_in_prod=False)
+
+        compare_learner_id = payload.get("compare_learner_id")
+        if compare_learner_id and not _LEARNER_RE.fullmatch(str(compare_learner_id)):
+            raise BadRequest("Invalid compare_learner_id.")
+        # Enforce consent / discoverable check when comparing another learner in recruiter copilot
+        if copilot_mode == "recruiter":
+            disc_target = conn.execute(
+                select(db.learner_preferences.c.discoverable)
+                .where(db.learner_preferences.c.learner_id == row["learner_id"])
+            ).scalar_one_or_none()
+            if disc_target is False:
+                raise Forbidden("Candidate has not opted into recruitment discovery.")
+            if compare_learner_id:
+                disc_cmp = conn.execute(
+                    select(db.learner_preferences.c.discoverable)
+                    .where(db.learner_preferences.c.learner_id == compare_learner_id)
+                ).scalar_one_or_none()
+                if disc_cmp is False:
+                    compare_learner_id = None
+
         user_msg_id = f"MSG-{uuid.uuid4().hex[:12]}"
         conn.execute(
             db.messages.insert().values(
@@ -215,7 +252,7 @@ def post_chat_message(session_id: str):
                 role="user",
                 body=message_text,
                 citations=[],
-                metadata_json={"language": language},
+                metadata_json={"language": language, "copilot_mode": copilot_mode},
             )
         )
 
@@ -226,6 +263,9 @@ def post_chat_message(session_id: str):
             language=language,
             include_personal_context=bool(row["include_personal_context"]),
             recent_history=recent,
+            copilot_mode=copilot_mode,
+            compare_learner_id=compare_learner_id,
+            blind_review=bool(payload.get("blind_review", True)),
         )
 
         asst_msg_id = f"MSG-{uuid.uuid4().hex[:12]}"

@@ -29,6 +29,10 @@ export default function RecruiterPage() {
   const [roleChallenges, setRoleChallenges] = useState([])
   const [rcTitle, setRcTitle] = useState('')
   const [rcSkill, setRcSkill] = useState('S01')
+  const [rcRole, setRcRole] = useState('J01')
+  const [rcFormat, setRcFormat] = useState('role_simulation')
+  const [rcTimeLimit, setRcTimeLimit] = useState(20)
+  const [rcAiDrafted, setRcAiDrafted] = useState(false)
   const [rcPrompt, setRcPrompt] = useState('')
   const [calibration, setCalibration] = useState(null)
   const [calScore, setCalScore] = useState(3)
@@ -43,7 +47,7 @@ export default function RecruiterPage() {
     api.recruiterShortlist('REC01').then((res) => setShortlist(res.data || [])).catch(() => {})
     api.listPools('REC01').then((res) => setPools(res.data || [])).catch(() => {})
     api.listSavedSearches('REC01').then((res) => setSavedSearches(res.data || [])).catch(() => {})
-    api.listRoleChallenges().then((res) => setRoleChallenges(res.data || [])).catch(() => {})
+    api.listRoleChallenges('status=all&recruiter_id=REC01').then((res) => setRoleChallenges(res.data || [])).catch(() => {})
     api.reviewerCalibration().then((res) => setCalibration(res.data)).catch(() => {})
   }, [])
 
@@ -350,26 +354,53 @@ export default function RecruiterPage() {
         </div>
       </section>
 
-      {/* Role Challenge Studio & Reviewer Calibration */}
+      {/* Role Challenge Studio 2.0 & Reviewer Calibration */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 border-t border-[var(--bb-border)] pt-6">
         <div className="bb-dossier-card p-5 space-y-3">
-          <div className="bb-label-caps">Role Challenge Studio (Fairness-Checked)</div>
-          <div className="flex gap-2">
-            <input value={rcTitle} onChange={(e) => setRcTitle(e.target.value)} placeholder="Challenge title..." className="flex-1 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs" />
-            <select value={rcSkill} onChange={(e) => setRcSkill(e.target.value)} className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 font-data text-xs">
+          <div className="bb-label-caps">Role Challenge Studio 2.0 (Fairness-Checked)</div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <input value={rcTitle} onChange={(e) => setRcTitle(e.target.value)} placeholder="Challenge title..." className="col-span-2 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs" />
+            <select aria-label="Studio role" value={rcRole} onChange={(e) => setRcRole(e.target.value)} className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 font-data text-xs">
+              {['J01', 'J02', 'J03', 'J04', 'J05'].map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <select aria-label="Studio skill" value={rcSkill} onChange={(e) => setRcSkill(e.target.value)} className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 font-data text-xs">
               {['S01', 'S02', 'S03', 'S04', 'S05', 'S08', 'S09'].map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs items-center">
+            <select aria-label="Question format" value={rcFormat} onChange={(e) => setRcFormat(e.target.value)} className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1 font-data text-xs">
+              {['role_simulation', 'debugging', 'scenario', 'mcq', 'architecture_design', 'practical_exercise'].map((f) => <option key={f} value={f}>{f}</option>)}
+            </select>
+            <label className="font-data text-xs">Time(m): <input type="number" min={5} max={120} value={rcTimeLimit} onChange={(e) => setRcTimeLimit(Number(e.target.value))} className="w-14 ml-1 rounded border border-[var(--bb-border)] px-1.5 py-0.5" /></label>
+            <label className="inline-flex items-center gap-1.5 text-[11px]">
+              <input type="checkbox" checked={rcAiDrafted} onChange={(e) => setRcAiDrafted(e.target.checked)} />
+              AI Draft (Requires Review)
+            </label>
+          </div>
           <textarea rows={2} value={rcPrompt} onChange={(e) => setRcPrompt(e.target.value)} placeholder="Practical role task prompt (automatically screened for bias terms)..." className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] p-2 text-xs" />
-          <button
-            type="button"
-            onClick={() => api.createRoleChallenge({ recruiter_id: 'REC01', skill_id: rcSkill, title: rcTitle, prompt_en: rcPrompt }).then(() => { setRcTitle(''); setRcPrompt(''); api.listRoleChallenges().then((r) => setRoleChallenges(r.data || [])) }).catch((e) => setShortlistMsg(e.message))}
-            className="bb-btn-cobalt px-3 py-1.5 text-xs cursor-pointer"
-          >
-            Publish Role Challenge
-          </button>
-          <div className="text-xs font-data text-[var(--bb-ink-muted)]">
-            Active Studio Challenges: {roleChallenges.length}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => api.createRoleChallenge({ recruiter_id: 'REC01', role_id: rcRole, skill_id: rcSkill, title: rcTitle, question_format: rcFormat, time_limit_minutes: rcTimeLimit, ai_generated: rcAiDrafted, prompt_en: rcPrompt, status: 'active' }).then(() => { setRcTitle(''); setRcPrompt(''); api.listRoleChallenges('status=all&recruiter_id=REC01').then((r) => setRoleChallenges(r.data || [])) }).catch((e) => setShortlistMsg(e.message))}
+              className="bb-btn-cobalt px-3 py-1.5 text-xs cursor-pointer"
+            >
+              {rcAiDrafted ? 'Submit AI Draft for Review' : 'Publish Role Challenge'}
+            </button>
+          </div>
+          <div className="space-y-1.5 max-h-40 overflow-y-auto text-xs font-data text-[var(--bb-ink-muted)]">
+            <div>Studio Challenges ({roleChallenges.length}):</div>
+            {roleChallenges.slice(0, 6).map((ch) => (
+              <div key={ch.challenge_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--bb-border)] pt-1">
+                <span>{ch.title} ({ch.skill_id} · {ch.status} · v{ch.version_history?.length || 1})</span>
+                <button
+                  type="button"
+                  onClick={() => api.updateRoleChallenge(ch.challenge_id, { status: ch.status === 'active' ? 'archived' : 'active' }).then(() => api.listRoleChallenges('status=all&recruiter_id=REC01').then((r) => setRoleChallenges(r.data || []))).catch((e) => setShortlistMsg(e.message))}
+                  className="underline text-[var(--bb-cobalt-text)] cursor-pointer"
+                >
+                  {ch.status === 'active' ? 'Unpublish' : 'Republish'}
+                </button>
+              </div>
+            ))}
           </div>
         </div>
 

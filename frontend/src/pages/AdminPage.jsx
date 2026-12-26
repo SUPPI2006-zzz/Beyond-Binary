@@ -200,7 +200,7 @@ export default function AdminPage() {
           </div>
           {calibration && (
             <span className="font-data text-xs px-2.5 py-1 rounded border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)]">
-              Agreement: {calibration.inter_rater_agreement_pct ?? 100}% · Records: {calibration.total_calibrations || 0}
+              Rubric: {calibration.active_rubric_version || 'bb-cal-rubric-v2.0'} · Agreement: {calibration.inter_rater_agreement_pct ?? 100}% · Records: {calibration.total_calibrations || 0} · Queue: {calibration.review_assignment_queue?.length || 0}
             </span>
           )}
         </div>

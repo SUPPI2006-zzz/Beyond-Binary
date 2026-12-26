@@ -1,13 +1,14 @@
 """REST API endpoints for the 9 original Beyond Binary 2.0 innovations."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import re
 import uuid
 from typing import Any
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, Response, current_app, request
 from sqlalchemy import select
-from werkzeug.exceptions import BadRequest, NotFound
+from werkzeug.exceptions import BadRequest, Forbidden, NotFound
 
 from backend.algorithms.proof_freshness import prioritize_freshness_queue
 from backend.algorithms.proof_graph import build_proof_graph
@@ -29,8 +30,17 @@ from backend.services.accessibility_engine import (
     upsert_accessibility_profile,
 )
 from backend.services.crypto_keys import load_or_init_issuer_key
-from backend.services.evidence_receipts import list_learner_receipts, verify_receipt_integrity
-from backend.services.portable_bundle import build_portable_proof_bundle, verify_portable_bundle
+from backend.services.evidence_receipts import (
+    compare_receipts,
+    list_learner_receipts,
+    record_receipt_feedback,
+    verify_receipt_integrity,
+)
+from backend.services.portable_bundle import (
+    build_portable_proof_bundle,
+    render_portable_bundle_html,
+    verify_portable_bundle,
+)
 
 innovations_api = Blueprint("innovations", __name__, url_prefix="/api/innovations")
 
@@ -38,7 +48,9 @@ _LEARNER_RE = re.compile(r"L[0-9]{3}")
 _ROLE_RE = re.compile(r"J[0-9]{2}")
 _SKILL_RE = re.compile(r"S[0-9]{2}")
 _REC_RE = re.compile(r"(?:REC[0-9]{2}|REC-[0-9a-f]{8})")
+_RCH_RE = re.compile(r"RCH-[0-9a-f]{10}")
 _BIAS_TERMS = ("college tier", "iit", "nit", "gender", "caste", "religion", "marital status")
+_ALLOWED_CHALLENGE_FORMATS = {"mcq", "msq", "numerical", "scenario", "debugging", "short_answer", "architecture_design", "practical_exercise", "role_simulation"}
 
 
 def _engine():
@@ -75,7 +87,21 @@ def get_proof_graph(learner_id: str):
         exists = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
         if not exists:
             raise NotFound("Learner not found.")
-        return {"data": build_proof_graph(conn, learner_id=learner_id, target_role_id=role_id)}
+        pg = build_proof_graph(conn, learner_id=learner_id, target_role_id=role_id)
+
+        # Optional server-side filtering by node_type, proof_state, or search query
+        node_type = request.args.get("node_type")
+        proof_state = request.args.get("proof_state")
+        q = (request.args.get("q") or "").strip().lower()
+        if node_type or proof_state or q:
+            filtered_nodes = [
+                n for n in pg["nodes"]
+                if (not node_type or n.get("node_type") == node_type)
+                and (not proof_state or n.get("proof_state") == proof_state)
+                and (not q or q in f"{n.get('label', '')} {n.get('skill_id', '')} {n.get('id', '')}".lower())
+            ]
+            pg["filtered_node_ids"] = [n["id"] for n in filtered_nodes]
+        return {"data": pg}
 
 
 @innovations_api.get("/evidence-receipts/<learner_id>")
@@ -88,6 +114,53 @@ def get_evidence_receipts(learner_id: str):
         return {"data": list_learner_receipts(conn, learner_id)}
 
 
+@innovations_api.get("/evidence-receipts/<learner_id>/compare")
+def get_compare_evidence_receipts(learner_id: str):
+    _validate_learner(learner_id)
+    ids_raw = request.args.get("ids", "")
+    ids = [s.strip() for s in ids_raw.split(",") if s.strip()]
+    if len(ids) < 2:
+        raise BadRequest("Provide at least two comma-separated receipt IDs in `ids`.")
+    with _engine().connect() as conn:
+        exists = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
+        if not exists:
+            raise NotFound("Learner not found.")
+        try:
+            return {"data": compare_receipts(conn, learner_id=learner_id, receipt_ids=ids)}
+        except ValueError as exc:
+            raise BadRequest(str(exc)) from exc
+
+
+@innovations_api.post("/evidence-receipts/<receipt_id>/feedback")
+def post_evidence_receipt_feedback(receipt_id: str):
+    payload = request.get_json(silent=True) or {}
+    review_state = str(payload.get("review_state", "note")).strip().lower()
+    comment = str(payload.get("comment", "")).strip()
+    if not comment:
+        raise BadRequest("comment is required.")
+
+    user = current_auth_user()
+    if review_state in {"human_approved", "superseded"}:
+        actor_id = require_admin_or_issuer_token()
+    else:
+        actor_id = (user or {}).get("user_id") or str(payload.get("actor_id", "learner"))
+        with _engine().connect() as c_conn:
+            row = c_conn.execute(select(db.evidence_receipts.c.learner_id).where(db.evidence_receipts.c.id == receipt_id)).scalar_one_or_none()
+            if row is None:
+                raise NotFound("Evidence receipt not found.")
+            if not user or user["role"] == "learner":
+                enforce_learner_ownership(row)
+
+    with _engine().begin() as conn:
+        try:
+            res = record_receipt_feedback(conn, receipt_id=receipt_id, actor_id=actor_id, review_state=review_state, comment=comment)
+        except LookupError as exc:
+            raise NotFound(str(exc)) from exc
+        except ValueError as exc:
+            raise BadRequest(str(exc)) from exc
+        return {"data": res}, 201
+
+
 @innovations_api.get("/evidence-receipts/verify/<receipt_id>")
 def verify_single_receipt(receipt_id: str):
     with _engine().connect() as conn:
@@ -98,6 +171,10 @@ def verify_single_receipt(receipt_id: str):
         if user and user["role"] not in {"admin", "recruiter"}:
             enforce_learner_ownership(row["learner_id"])
         valid = verify_receipt_integrity(dict(row))
+        enriched = next(
+            (r for r in list_learner_receipts(conn, row["learner_id"], limit=100) if r["receipt_id"] == receipt_id),
+            None,
+        )
         return {
             "data": {
                 "receipt_id": row["id"],
@@ -106,6 +183,8 @@ def verify_single_receipt(receipt_id: str):
                 "source_type": row["source_type"],
                 "evidence_hash": row["evidence_hash"],
                 "integrity_valid": valid,
+                "human_review_status": enriched["human_review_status"] if enriched else "not_reviewed",
+                "verification_signals": enriched["verification_signals"] if enriched else {"sha256_integrity_valid": valid},
                 "proficiency_level": row["proficiency_level"],
                 "confidence_interval": row["confidence_interval"],
             }
@@ -123,6 +202,7 @@ def post_readiness_simulator():
     if target_role_id and not _ROLE_RE.fullmatch(str(target_role_id)):
         raise BadRequest("Invalid target_role_id.")
     weekly_hours = int(payload.get("weekly_hours", 8))
+    strategy = str(payload.get("strategy", "balanced_weekly")).strip()
 
     with _engine().connect() as conn:
         exists = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
@@ -135,30 +215,66 @@ def post_readiness_simulator():
                 hypothetical_skill_levels=hypothetical,
                 target_role_id=target_role_id,
                 weekly_hours=weekly_hours,
+                strategy=strategy,
             )
         }
+
+
+def _serialize_studio_challenge(r: dict[str, Any], *, include_private: bool, attempts_count: int = 0) -> dict[str, Any]:
+    rj = r.get("rubric_json") if isinstance(r.get("rubric_json"), dict) else {}
+    out: dict[str, Any] = {
+        "challenge_id": r["id"],
+        "recruiter_id": r["recruiter_id"],
+        "role_id": r["role_id"],
+        "skill_id": r["skill_id"],
+        "title": r["title"],
+        "challenge_type": r["challenge_type"],
+        "difficulty": r["difficulty"],
+        "prompt_en": r["prompt_en"],
+        "prompt_kn": r["prompt_kn"],
+        "fairness_checked": r["fairness_checked"],
+        "status": r["status"],
+        "question_format": rj.get("question_format", r["challenge_type"]),
+        "time_limit_minutes": rj.get("time_limit_minutes", 15),
+        "variants_count": len(rj.get("variants") or []),
+        "accessibility_options": rj.get("accessibility_options") or {"text_first": True, "extended_time_supported": True},
+        "ai_generated": bool(rj.get("ai_generated", False)),
+        "version_history": rj.get("version_history") or [],
+        "analytics": {"usage_count": attempts_count},
+    }
+    if include_private:
+        # Expose full rubric & answer criteria ONLY to permitted recruiters/admins
+        out["rubric"] = rj
+        out["expected_evidence"] = rj.get("expected_evidence") or []
+        out["variants"] = rj.get("variants") or []
+    return out
 
 
 @innovations_api.get("/role-challenge-studio")
 def list_role_challenges():
     skill_id = request.args.get("skill_id")
+    status_filter = request.args.get("status", "active")
+    recruiter_id = request.args.get("recruiter_id")
+    user = current_auth_user()
+    is_privileged = bool(user and user["role"] in {"recruiter", "admin"})
+    # Never expose draft/pending challenges or private grading rubrics unless privileged
+    if status_filter == "all" and not is_privileged and not recruiter_id:
+        status_filter = "active"
+
     with _engine().connect() as conn:
-        stmt = select(db.role_challenges).where(db.role_challenges.c.status == "active")
+        stmt = select(db.role_challenges)
+        if status_filter != "all":
+            stmt = stmt.where(db.role_challenges.c.status == status_filter)
         if skill_id:
             stmt = stmt.where(db.role_challenges.c.skill_id == skill_id)
+        if recruiter_id:
+            if not _REC_RE.fullmatch(recruiter_id):
+                raise BadRequest("Invalid recruiter_id.")
+            enforce_recruiter_ownership(recruiter_id)
+            stmt = stmt.where(db.role_challenges.c.recruiter_id == recruiter_id)
+
         rows = [
-            {
-                "challenge_id": r["id"],
-                "recruiter_id": r["recruiter_id"],
-                "role_id": r["role_id"],
-                "skill_id": r["skill_id"],
-                "title": r["title"],
-                "challenge_type": r["challenge_type"],
-                "difficulty": r["difficulty"],
-                "prompt_en": r["prompt_en"],
-                "prompt_kn": r["prompt_kn"],
-                "fairness_checked": r["fairness_checked"],
-            }
+            _serialize_studio_challenge(dict(r), include_private=bool(is_privileged or recruiter_id))
             for r in conn.execute(stmt.order_by(db.role_challenges.c.created_at.desc())).mappings()
         ]
         return {"data": rows}
@@ -188,6 +304,31 @@ def create_role_challenge():
     if role_id and not _ROLE_RE.fullmatch(str(role_id)):
         raise BadRequest("Invalid role_id.")
     difficulty = max(-2.0, min(2.0, float(payload.get("difficulty", 0.3))))
+    q_format = str(payload.get("question_format") or payload.get("challenge_type") or "role_simulation").strip().lower()
+    if q_format not in _ALLOWED_CHALLENGE_FORMATS:
+        q_format = "role_simulation"
+
+    ai_generated = bool(payload.get("ai_generated", False))
+    requested_status = str(payload.get("status", "active")).strip().lower()
+    if requested_status not in {"draft", "pending_review", "active"}:
+        requested_status = "draft" if ai_generated else "active"
+    # AI-generated challenges must always go through human review/approval before publishing
+    if ai_generated and requested_status == "active" and not bool(payload.get("human_approved", False)):
+        requested_status = "pending_review"
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    base_rubric = dict(payload.get("rubric") or {})
+    rubric_payload = {
+        **base_rubric,
+        "question_format": q_format,
+        "time_limit_minutes": max(5, min(120, int(payload.get("time_limit_minutes", 20)))),
+        "expected_evidence": payload.get("expected_evidence") or base_rubric.get("expected_evidence") or ["input", "output", "edge case"],
+        "variants": payload.get("variants") or [],
+        "accessibility_options": payload.get("accessibility_options") or {"text_first": True, "extended_time_supported": True, "keyboard_accessible": True},
+        "ai_generated": ai_generated,
+        "human_approved": not ai_generated or bool(payload.get("human_approved", False)),
+        "version_history": [{"version": 1, "action": "created", "status": requested_status, "actor": recruiter_id, "at": now_iso}],
+    }
 
     with _engine().begin() as conn:
         sk = conn.execute(select(db.skills.c.id).where(db.skills.c.id == skill_id)).scalar_one_or_none()
@@ -201,16 +342,110 @@ def create_role_challenge():
                 role_id=role_id,
                 skill_id=skill_id,
                 title=title[:120],
-                challenge_type=str(payload.get("challenge_type", "role_simulation"))[:40],
+                challenge_type=q_format[:40],
                 difficulty=difficulty,
                 prompt_en=prompt_en[:3000],
                 prompt_kn=str(payload.get("prompt_kn", "")).strip()[:3000] or None,
-                rubric_json=payload.get("rubric") or {"expected_evidence": ["input", "output", "edge case"]},
+                rubric_json=rubric_payload,
                 fairness_checked=True,
-                status="active",
+                status=requested_status,
             )
         )
-        return {"data": {"challenge_id": ch_id, "skill_id": skill_id, "title": title[:120], "fairness_checked": True, "status": "active"}}, 201
+        return {
+            "data": {
+                "challenge_id": ch_id,
+                "skill_id": skill_id,
+                "title": title[:120],
+                "question_format": q_format,
+                "fairness_checked": True,
+                "status": requested_status,
+                "ai_generated": ai_generated,
+            }
+        }, 201
+
+
+@innovations_api.patch("/role-challenge-studio/<challenge_id>")
+def update_role_challenge(challenge_id: str):
+    if not _RCH_RE.fullmatch(challenge_id):
+        raise BadRequest("Invalid challenge_id.")
+    payload = request.get_json(silent=True) or {}
+    with _engine().begin() as conn:
+        row = conn.execute(select(db.role_challenges).where(db.role_challenges.c.id == challenge_id)).mappings().one_or_none()
+        if row is None:
+            raise NotFound("Role challenge not found.")
+        enforce_recruiter_ownership(row["recruiter_id"])
+
+        new_title = str(payload.get("title", row["title"])).strip()[:120]
+        new_prompt = str(payload.get("prompt_en", row["prompt_en"])).strip()[:3000]
+        lowered = f"{new_title} {new_prompt}".lower()
+        flagged_bias = [t for t in _BIAS_TERMS if t in lowered]
+        if flagged_bias:
+            raise BadRequest(f"Fairness guardrail blocked challenge containing non-skill bias terms: {', '.join(flagged_bias)}.")
+
+        rj = dict(row["rubric_json"] or {})
+        history = list(rj.get("version_history") or [])
+        next_status = str(payload.get("status", row["status"])).strip().lower()
+        if next_status not in {"draft", "pending_review", "active", "archived"}:
+            raise BadRequest("Invalid status; allowed: draft, pending_review, active, archived.")
+        if rj.get("ai_generated") and next_status == "active" and not rj.get("human_approved"):
+            raise Forbidden("AI-generated challenges must pass review approval before publishing.")
+
+        if "expected_evidence" in payload:
+            rj["expected_evidence"] = payload["expected_evidence"]
+        if "variants" in payload:
+            rj["variants"] = payload["variants"]
+        if "time_limit_minutes" in payload:
+            rj["time_limit_minutes"] = max(5, min(120, int(payload["time_limit_minutes"])))
+        history.append({
+            "version": len(history) + 1,
+            "action": "updated",
+            "status": next_status,
+            "actor": row["recruiter_id"],
+            "at": datetime.now(timezone.utc).isoformat(),
+        })
+        rj["version_history"] = history[-10:]
+
+        conn.execute(
+            db.role_challenges.update()
+            .where(db.role_challenges.c.id == challenge_id)
+            .values(title=new_title, prompt_en=new_prompt, status=next_status, rubric_json=rj)
+        )
+        return {"data": {"challenge_id": challenge_id, "title": new_title, "status": next_status, "version": len(history)}}
+
+
+@innovations_api.post("/role-challenge-studio/<challenge_id>/review")
+def review_role_challenge(challenge_id: str):
+    if not _RCH_RE.fullmatch(challenge_id):
+        raise BadRequest("Invalid challenge_id.")
+    actor = require_admin_or_issuer_token()
+    payload = request.get_json(silent=True) or {}
+    decision = str(payload.get("decision", "approve_publish")).strip().lower()
+    if decision not in {"approve_publish", "reject_archive"}:
+        raise BadRequest("decision must be approve_publish or reject_archive.")
+
+    with _engine().begin() as conn:
+        row = conn.execute(select(db.role_challenges).where(db.role_challenges.c.id == challenge_id)).mappings().one_or_none()
+        if row is None:
+            raise NotFound("Role challenge not found.")
+        rj = dict(row["rubric_json"] or {})
+        history = list(rj.get("version_history") or [])
+        next_status = "active" if decision == "approve_publish" else "archived"
+        rj["human_approved"] = decision == "approve_publish"
+        rj["reviewed_by"] = actor
+        history.append({
+            "version": len(history) + 1,
+            "action": decision,
+            "status": next_status,
+            "actor": actor,
+            "at": datetime.now(timezone.utc).isoformat(),
+        })
+        rj["version_history"] = history[-10:]
+        conn.execute(
+            db.role_challenges.update()
+            .where(db.role_challenges.c.id == challenge_id)
+            .values(status=next_status, rubric_json=rj)
+        )
+        return {"data": {"challenge_id": challenge_id, "status": next_status, "human_approved": rj["human_approved"], "reviewed_by": actor}}
 
 
 @innovations_api.get("/proof-freshness/<learner_id>")
@@ -222,15 +457,28 @@ def get_proof_freshness(learner_id: str):
             raise NotFound("Learner not found.")
         skills_by_id = {r["id"]: dict(r) for r in conn.execute(select(db.skills.c.id, db.skills.c.name, db.skills.c.category)).mappings()}
         ev_map = {r["skill_id"]: dict(r) for r in conn.execute(select(db.learner_skills).where(db.learner_skills.c.learner_id == learner_id)).mappings()}
+        claimed = set(conn.scalars(select(db.claims.c.skill_id).where(db.claims.c.learner_id == learner_id)))
         creds_by_skill: dict[str, list[dict[str, Any]]] = {}
-        for c in conn.execute(select(db.credentials).where(db.credentials.c.learner_id == learner_id)).mappings():
-            creds_by_skill.setdefault(c["skill_id"], []).append(dict(c))
-        return {"data": prioritize_freshness_queue(ev_map, credentials_by_skill=creds_by_skill, skills_by_id=skills_by_id)}
+        for c in conn.execute(
+            select(db.credentials, db.verification.c.revoked)
+            .select_from(db.credentials.join(db.verification, db.credentials.c.id == db.verification.c.credential_id))
+            .where(db.credentials.c.learner_id == learner_id)
+        ).mappings():
+            creds_by_skill.setdefault(c["skill_id"], []).append({**dict(c), "revoked": bool(c["revoked"])})
+        return {
+            "data": prioritize_freshness_queue(
+                ev_map,
+                credentials_by_skill=creds_by_skill,
+                skills_by_id=skills_by_id,
+                unverified_claim_ids=claimed,
+            )
+        }
 
 
 @innovations_api.get("/reviewer-calibration")
 def get_reviewer_calibrations():
     reviewer_id = request.args.get("reviewer_id")
+    anonymize = str(request.args.get("anonymize", "false")).lower() == "true"
     with _engine().connect() as conn:
         probes = [
             {
@@ -242,7 +490,7 @@ def get_reviewer_calibrations():
             }
             for r in conn.execute(select(db.probes).order_by(db.probes.c.id).limit(12)).mappings()
         ]
-        summary = summarize_reviewer_calibration(conn, reviewer_id=reviewer_id)
+        summary = summarize_reviewer_calibration(conn, reviewer_id=reviewer_id, anonymize_peer_identities=anonymize)
         return {"data": {**summary, "available_anchor_probes": probes}}
 
 
@@ -294,12 +542,40 @@ def post_adjudicate_calibration():
 @innovations_api.get("/portable-bundle/<learner_id>")
 def get_portable_bundle(learner_id: str):
     _validate_learner(learner_id)
+    fmt = str(request.args.get("format", "json")).strip().lower()
     with _engine().begin() as conn:
         exists = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
         if not exists:
             raise NotFound("Learner not found.")
         trusted = _trusted_keys(conn)
-        return {"data": build_portable_proof_bundle(conn, learner_id=learner_id, trusted_keys=trusted)}
+        bundle = build_portable_proof_bundle(conn, learner_id=learner_id, trusted_keys=trusted)
+        if fmt == "html":
+            return Response(render_portable_bundle_html(bundle), mimetype="text/html")
+        return {"data": bundle}
+
+
+@innovations_api.post("/portable-bundle/<learner_id>")
+def post_custom_portable_bundle(learner_id: str):
+    _validate_learner(learner_id)
+    payload = request.get_json(silent=True) or {}
+    sel_creds = payload.get("selected_credential_ids")
+    sel_rcps = payload.get("selected_receipt_ids")
+    fmt = str(payload.get("format", "json")).strip().lower()
+    with _engine().begin() as conn:
+        exists = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
+        if not exists:
+            raise NotFound("Learner not found.")
+        trusted = _trusted_keys(conn)
+        bundle = build_portable_proof_bundle(
+            conn,
+            learner_id=learner_id,
+            trusted_keys=trusted,
+            selected_credential_ids=sel_creds if isinstance(sel_creds, list) else None,
+            selected_receipt_ids=sel_rcps if isinstance(sel_rcps, list) else None,
+        )
+        if fmt == "html":
+            return Response(render_portable_bundle_html(bundle), mimetype="text/html")
+        return {"data": bundle}
 
 
 @innovations_api.post("/portable-bundle/verify")
