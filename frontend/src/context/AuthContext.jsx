@@ -5,7 +5,6 @@ import { apiRequest, setAuthToken } from '../services/api'
 
 const AuthContext = createContext(null)
 const NEON_SESSION_STORAGE_KEY = 'bb_neon_session'
-const ACCOUNT_ROLES_STORAGE_KEY = 'bb_account_roles'
 
 function normalizeRole(rawRole) {
   const val = String(rawRole || '').trim().toLowerCase()
@@ -13,31 +12,6 @@ function normalizeRole(rawRole) {
   if (val === 'admin' || val === 'ceo') return val
   if (val === 'learner' || val === 'student' || val === 'beginner') return 'learner'
   return null
-}
-
-function readStoredAccountRole(email) {
-  if (!email) return null
-  try {
-    const raw = window.localStorage.getItem(ACCOUNT_ROLES_STORAGE_KEY)
-    if (!raw) return null
-    const map = JSON.parse(raw)
-    return normalizeRole(map?.[email.trim().toLowerCase()])
-  } catch {
-    return null
-  }
-}
-
-function writeStoredAccountRole(email, role) {
-  const normalized = normalizeRole(role)
-  if (!email || !normalized) return
-  try {
-    const raw = window.localStorage.getItem(ACCOUNT_ROLES_STORAGE_KEY)
-    const map = raw ? JSON.parse(raw) : {}
-    map[email.trim().toLowerCase()] = normalized
-    window.localStorage.setItem(ACCOUNT_ROLES_STORAGE_KEY, JSON.stringify(map))
-  } catch {
-    // ignore storage errors
-  }
 }
 
 function readStoredNeonSession() {
@@ -55,7 +29,14 @@ function readStoredNeonSession() {
 function writeStoredNeonSession(normalized) {
   try {
     if (normalized?.user) {
-      window.localStorage.setItem(NEON_SESSION_STORAGE_KEY, JSON.stringify(normalized))
+      // Never persist client-editable authorization roles in localStorage
+      const safeSession = {
+        user: { id: normalized.user.id, email: normalized.user.email, name: normalized.user.name },
+        token: normalized.token || null,
+        access_token: normalized.access_token || normalized.token || null,
+        provider: 'neon',
+      }
+      window.localStorage.setItem(NEON_SESSION_STORAGE_KEY, JSON.stringify(safeSession))
     } else {
       window.localStorage.removeItem(NEON_SESSION_STORAGE_KEY)
     }
@@ -68,39 +49,34 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(isNeonAuthConfigured || isSupabaseConfigured)
+  const [roleLoading, setRoleLoading] = useState(false)
 
   const syncServerProfile = useCallback(async (activeSession) => {
     const token = activeSession?.access_token || activeSession?.token || null
     setAuthToken(token)
     if (!token) {
       setProfile(null)
-      return
+      setRoleLoading(false)
+      return null
     }
+    setRoleLoading(true)
     try {
       const res = await apiRequest('/auth/me')
-      setProfile(res.data)
+      setProfile(res.data || null)
+      return res.data || null
     } catch {
       setProfile(null)
+      return null
+    } finally {
+      setRoleLoading(false)
     }
   }, [])
 
-  const applyNeonSession = useCallback((data, explicitRole = null) => {
+  const applyNeonSession = useCallback((data) => {
     if (!data?.user) return null
     const token = data.session?.token || data.token || null
-    const email = data.user?.email || ''
-    const resolvedRole =
-      normalizeRole(explicitRole) ||
-      normalizeRole(data.user?.role) ||
-      normalizeRole(data.user?.account_type) ||
-      normalizeRole(data.user?.user_metadata?.requested_account_type) ||
-      readStoredAccountRole(email) ||
-      'learner'
-    if (email && resolvedRole) {
-      writeStoredAccountRole(email, resolvedRole)
-    }
     const normalized = {
-      user: { ...data.user, role: resolvedRole },
-      role: resolvedRole,
+      user: { id: data.user.id, email: data.user.email, name: data.user.name },
       token,
       access_token: token,
       provider: 'neon',
@@ -108,8 +84,9 @@ export function AuthProvider({ children }) {
     setAuthToken(token)
     setSession(normalized)
     writeStoredNeonSession(normalized)
+    syncServerProfile(normalized)
     return normalized
-  }, [])
+  }, [syncServerProfile])
 
   const refreshNeonSession = useCallback(async () => {
     if (!isNeonAuthConfigured || !neonAuthClient) return null
@@ -120,29 +97,29 @@ export function AuthProvider({ children }) {
         return applyNeonSession(data)
       }
       const stored = readStoredNeonSession()
-      if (stored?.user) {
-        const storedRole = normalizeRole(stored.role || stored.user?.role) || readStoredAccountRole(stored.user?.email) || 'learner'
-        const hydrated = { ...stored, role: storedRole, user: { ...stored.user, role: storedRole } }
-        setAuthToken(hydrated.token || null)
-        setSession(hydrated)
-        return hydrated
+      if (stored?.user && (stored.token || stored.access_token)) {
+        setAuthToken(stored.token || stored.access_token)
+        setSession(stored)
+        await syncServerProfile(stored)
+        return stored
       }
       setSession(null)
+      setProfile(null)
       writeStoredNeonSession(null)
       return null
     } catch {
       const stored = readStoredNeonSession()
-      if (stored?.user) {
-        const storedRole = normalizeRole(stored.role || stored.user?.role) || readStoredAccountRole(stored.user?.email) || 'learner'
-        const hydrated = { ...stored, role: storedRole, user: { ...stored.user, role: storedRole } }
-        setAuthToken(hydrated.token || null)
-        setSession(hydrated)
-        return hydrated
+      if (stored?.user && (stored.token || stored.access_token)) {
+        setAuthToken(stored.token || stored.access_token)
+        setSession(stored)
+        await syncServerProfile(stored)
+        return stored
       }
       setSession(null)
+      setProfile(null)
       return null
     }
-  }, [applyNeonSession])
+  }, [applyNeonSession, syncServerProfile])
 
   useEffect(() => {
     let active = true
@@ -179,6 +156,7 @@ export function AuthProvider({ children }) {
     setAuthToken(null)
     setSession(null)
     setProfile(null)
+    setRoleLoading(false)
     writeStoredNeonSession(null)
     if (isNeonAuthConfigured && neonAuthClient) {
       try {
@@ -192,12 +170,8 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  const effectiveRole =
-    normalizeRole(profile?.role) ||
-    normalizeRole(session?.role) ||
-    normalizeRole(session?.user?.role) ||
-    normalizeRole(session?.user?.user_metadata?.requested_account_type) ||
-    (session?.user ? readStoredAccountRole(session.user.email) || 'learner' : null)
+  // Strictly trust server-managed /api/auth/me role — never user_metadata or localStorage
+  const effectiveRole = normalizeRole(profile?.role)
 
   return (
     <AuthContext.Provider
@@ -206,10 +180,15 @@ export function AuthProvider({ children }) {
         user: session?.user || null,
         profile,
         role: effectiveRole,
+        learnerId: profile?.learner_id || null,
+        recruiterId: profile?.recruiter_id || null,
+        orgId: profile?.org_id || null,
+        officerId: profile?.officer_id || null,
         isAuthenticated: Boolean(session?.user || session?.access_token),
         isConfigured: isNeonAuthConfigured || isSupabaseConfigured,
         authProvider: isNeonAuthConfigured ? 'neon' : isSupabaseConfigured ? 'supabase' : 'demo',
         loading,
+        roleLoading,
         applyNeonSession,
         refreshSession: refreshNeonSession,
         signOut,
@@ -225,3 +204,4 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider')
   return ctx
 }
+

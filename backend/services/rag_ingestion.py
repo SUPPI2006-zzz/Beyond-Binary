@@ -61,6 +61,20 @@ _POLICY_DOCS: tuple[dict[str, str], ...] = (
         ),
     },
     {
+        "source_uri": "policy://beyond-binary-2-0-innovations",
+        "source_ref": "POLICY-INNOVATIONS-2",
+        "title": "Beyond Binary 2.0 Proof Graph, Evidence Receipts, Freshness & Accessibility",
+        "body": (
+            "Beyond Binary 2.0 introduces the Proof Graph (linking resume/GitHub/certificate claims, "
+            "Evidence Receipts, skill prerequisites, Ed25519 credentials, and role readiness), "
+            "SHA-256 Evidence Receipts with statistical confidence intervals, Proof Freshness half-life decay "
+            "with targeted re-assessments, Career Readiness What-If Simulator, Role Challenge Studio, "
+            "Reviewer Calibration, Portable Proof Bundles, and Accessibility-First Accommodations (extra time, "
+            "dyslexia mode, screen-reader steps) without lowering rubric standards. "
+            "Engagement XP, streaks, and leagues never count as verified skill evidence."
+        ),
+    },
+    {
         "source_uri": "policy://authentication-neon",
         "source_ref": "POLICY-AUTH-NEON",
         "title": "Authentication with Neon Managed Better Auth",

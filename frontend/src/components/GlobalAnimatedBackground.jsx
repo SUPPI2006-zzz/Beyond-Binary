@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useTheme } from '../context/ThemeContext'
 import { useMotionMode } from '../context/MotionContext'
+import { useLowBandwidth } from '../context/LowBandwidthContext'
 
 /**
  * Single persistent Arctic Intelligence animated background mounted once at the
@@ -9,7 +10,7 @@ import { useMotionMode } from '../context/MotionContext'
  *
  * - Immersive: 4 flowing indigo/teal ribbons + drifting particles + subtle pointer parallax.
  * - Balanced (default): 3 gentle ribbons + sparse particles.
- * - Lite: static SVG ribbon composition (zero continuous Canvas loop).
+ * - Lite or Low-Bandwidth: static SVG ribbon composition (zero continuous Canvas loop).
  *
  * Strictly fixed, pointer-events: none, behind all UI content.
  */
@@ -17,9 +18,10 @@ export function GlobalAnimatedBackground() {
   const canvasRef = useRef(null)
   const { theme } = useTheme()
   const { mode } = useMotionMode()
+  const { lowBandwidth } = useLowBandwidth()
 
   useEffect(() => {
-    if (mode === 'lite') return undefined
+    if (mode === 'lite' || lowBandwidth) return undefined
     const canvas = canvasRef.current
     if (!canvas) return undefined
     const ctx = canvas.getContext('2d')
@@ -199,9 +201,9 @@ export function GlobalAnimatedBackground() {
       window.removeEventListener('pointermove', onPointerMove)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [theme, mode])
+  }, [theme, mode, lowBandwidth])
 
-  if (mode === 'lite') {
+  if (mode === 'lite' || lowBandwidth) {
     return (
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <svg viewBox="0 0 1440 900" preserveAspectRatio="none" className="h-full w-full opacity-55">

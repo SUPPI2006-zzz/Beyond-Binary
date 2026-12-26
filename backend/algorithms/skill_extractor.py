@@ -230,6 +230,10 @@ class ExtractedSkill:
     match_type: str
     matched_term: str
     excerpt: str
+    confidence: float = 0.78
+    matched_aliases: tuple[str, ...] = ()
+    self_reported: bool = True
+    independently_verified: bool = False
 
 
 @dataclass
@@ -242,16 +246,27 @@ class ExtractionResult:
     bullet_count: int = 0
 
 
+_CONFIDENCE_BY_MATCH = {
+    "exact": 0.85,
+    "bilingual": 0.82,
+    "alias": 0.78,
+    "context": 0.65,
+}
+
+
 def extract_resume_info(text: str, taxonomy_rows: list[dict]) -> ExtractionResult:
     """
     Extract normalized skills and structured sections from resume text.
 
-    Uses hash maps and sets for O(1) taxonomy lookup and duplicate removal.
-    Every extracted skill is labeled 'resume_claimed' (never verified).
+    Uses hash maps and sets for O(1) taxonomy lookup, alias synonym normalization,
+    and duplicate skill detection/collapse.
+    Every extracted skill is labeled 'resume_claimed' (self-reported, never verified).
     """
     taxonomy_map: dict[str, dict] = {row["id"]: row for row in taxonomy_rows}
     seen_ids: set[str] = set()
     extracted: list[ExtractedSkill] = []
+    aliases_by_skill: dict[str, list[str]] = {}
+    duplicates_collapsed: dict[str, list[str]] = {}
 
     for skill_id in sorted(taxonomy_map):
         row = taxonomy_map[skill_id]
@@ -262,50 +277,58 @@ def extract_resume_info(text: str, taxonomy_rows: list[dict]) -> ExtractionResul
         candidates: list[tuple[str, str, bool]] = []
         candidates.append((name, "exact", False))
         for a in db_aliases:
-            candidates.append((a, "alias", not a.isascii()))
+            if a.lower() != name.lower():
+                candidates.append((a, "alias", not a.isascii()))
         for a in extra.get("en", ()):
             if a.lower() != name.lower():
                 candidates.append((a, "alias", False))
         for a in extra.get("kn", ()):
             candidates.append((a, "bilingual", True))
 
-        matched = False
+        matched_terms_for_skill: list[str] = []
+        primary_match: tuple[str, str, str] | None = None
+        seen_terms_lower: set[str] = set()
+
         for term, match_type, non_ascii in candidates:
+            t_low = term.strip().lower()
+            if not t_low or t_low in seen_terms_lower:
+                continue
+            seen_terms_lower.add(t_low)
             pattern = _compile_term_pattern(term, non_ascii)
             m = pattern.search(text)
             if m:
-                if skill_id not in seen_ids:
-                    seen_ids.add(skill_id)
-                    extracted.append(
-                        ExtractedSkill(
-                            skill_id=skill_id,
-                            name=name,
-                            category=row["category"],
-                            status="resume_claimed",
-                            match_type=match_type,
-                            matched_term=term,
-                            excerpt=_extract_snippet(text, m.start(), m.end()),
-                        )
-                    )
-                matched = True
-                break
+                matched_terms_for_skill.append(m.group(0))
+                if primary_match is None:
+                    primary_match = (match_type, term, _extract_snippet(text, m.start(), m.end()))
 
-        if not matched and skill_id in CONTEXT_PATTERNS:
+        if primary_match is None and skill_id in CONTEXT_PATTERNS:
             ctx_pat, match_type = CONTEXT_PATTERNS[skill_id]
             m = ctx_pat.search(text)
-            if m and skill_id not in seen_ids:
-                seen_ids.add(skill_id)
-                extracted.append(
-                    ExtractedSkill(
-                        skill_id=skill_id,
-                        name=name,
-                        category=row["category"],
-                        status="resume_claimed",
-                        match_type=match_type,
-                        matched_term=m.group(0),
-                        excerpt=_extract_snippet(text, m.start(), m.end()),
-                    )
+            if m:
+                matched_terms_for_skill.append(m.group(0))
+                primary_match = (match_type, m.group(0), _extract_snippet(text, m.start(), m.end()))
+
+        if primary_match is not None and skill_id not in seen_ids:
+            seen_ids.add(skill_id)
+            aliases_by_skill[skill_id] = matched_terms_for_skill
+            if len(matched_terms_for_skill) > 1:
+                duplicates_collapsed[skill_id] = matched_terms_for_skill
+            m_type, m_term, excerpt = primary_match
+            extracted.append(
+                ExtractedSkill(
+                    skill_id=skill_id,
+                    name=name,
+                    category=row["category"],
+                    status="resume_claimed",
+                    match_type=m_type,
+                    matched_term=m_term,
+                    excerpt=excerpt,
+                    confidence=_CONFIDENCE_BY_MATCH.get(m_type, 0.72),
+                    matched_aliases=tuple(matched_terms_for_skill),
+                    self_reported=True,
+                    independently_verified=False,
                 )
+            )
 
     sections = extract_sections(text)
     programming_languages = [s.name for s in extracted if s.skill_id in {"S01", "S02", "S03", "S05"}]
@@ -330,6 +353,9 @@ def extract_resume_info(text: str, taxonomy_rows: list[dict]) -> ExtractionResul
         "sections_detected": sorted([k for k, v in sections.items() if v]),
         "word_count": word_count,
         "bullet_count": bullet_count,
+        "duplicates_collapsed": duplicates_collapsed,
+        "duplicate_mentions_collapsed_count": sum(len(v) - 1 for v in duplicates_collapsed.values()),
+        "evidence_distinction": "All resume-extracted skills are self_reported ('resume_claimed') until verified by practical assessment or Project Defence.",
     }
 
     return ExtractionResult(

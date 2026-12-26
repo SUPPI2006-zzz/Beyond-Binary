@@ -10,6 +10,8 @@ export default function PassportPage() {
   const [eligibility, setEligibility] = useState(null)
   const [issueState, setIssueState] = useState('idle')
   const [error, setError] = useState(null)
+  const [bundleVerifyRes, setBundleVerifyRes] = useState(null)
+  const [historyByCred, setHistoryByCred] = useState({})
 
   const load = async (lid) => {
     setError(null)
@@ -42,6 +44,41 @@ export default function PassportPage() {
     }
   }
 
+  const handleToggleShare = async (credId, nextVal) => {
+    try {
+      await api.updateCredentialSharing(credId, { learner_id: learnerId, public_share_enabled: nextVal })
+      await load(learnerId)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  const handleLoadHistory = async (credId) => {
+    try {
+      const res = await api.credentialHistory(credId)
+      setHistoryByCred((prev) => ({ ...prev, [credId]: res.data.events || [] }))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  const handleDownloadPortableBundle = async () => {
+    try {
+      const res = await api.portableBundle(learnerId)
+      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `portable-proof-bundle-${learnerId}.json`
+      a.click()
+      URL.revokeObjectURL(url)
+      const ver = await api.verifyPortableBundle(res.data)
+      setBundleVerifyRes(ver.data)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8 space-y-10">
       <div className="border-b border-[var(--bb-border)] pb-6 flex flex-wrap items-end justify-between gap-4">
@@ -64,11 +101,46 @@ export default function PassportPage() {
 
       {/* Verified Credentials */}
       <section className="space-y-4">
-        <h2 className="font-editorial text-2xl font-semibold">Verified Credentials</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-editorial text-2xl font-semibold">Verified Credentials</h2>
+          <button type="button" onClick={handleDownloadPortableBundle} className="bb-btn-cobalt px-3 py-1.5 text-xs font-medium cursor-pointer">
+            Export & Verify Portable Proof Bundle
+          </button>
+        </div>
+        {bundleVerifyRes && (
+          <div className="rounded-[4px] border border-[var(--bb-lime)] bg-[var(--bb-surface-attention)] p-3 font-data text-xs">
+            Portable Proof Bundle Verified: {bundleVerifyRes.valid ? 'VALID' : 'INVALID'} · Manifest SHA-256: {bundleVerifyRes.manifest_integrity_valid ? 'OK' : 'FAIL'} · Credentials: {bundleVerifyRes.credentials_checked} · Receipts: {bundleVerifyRes.receipts_count}
+          </div>
+        )}
         {(passport?.verified_credentials || []).length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {passport.verified_credentials.map((cred) => (
-              <SkillPassportCard key={cred.credential_id} credential={cred} />
+              <div key={cred.credential_id} className="space-y-2">
+                <SkillPassportCard credential={cred} />
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleShare(cred.credential_id, !cred.public_share_enabled)}
+                    className="bb-btn-titanium px-2.5 py-1 text-xs cursor-pointer"
+                  >
+                    {cred.public_share_enabled ? 'Disable Public Share' : 'Enable Public Share'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLoadHistory(cred.credential_id)}
+                    className="bb-btn-titanium px-2.5 py-1 text-xs cursor-pointer"
+                  >
+                    Signed History
+                  </button>
+                </div>
+                {historyByCred[cred.credential_id] && (
+                  <div className="rounded border border-[var(--bb-border)] p-2 font-data text-[11px] space-y-1">
+                    {historyByCred[cred.credential_id].map((ev, i) => (
+                      <div key={i}>{ev.event} · {ev.timestamp} — {ev.details}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         ) : (

@@ -7,6 +7,7 @@ from sqlalchemy import select, text
 from sqlalchemy.engine import Connection
 
 from backend.models import schema as db
+from backend.services.claim_verifier import classify_learner_claims, list_project_defences
 
 
 def build_resume_rag_context(
@@ -208,6 +209,35 @@ def build_learner_rag_context(
                     "demonstrated_level": cur_lvl,
                 })
 
+    try:
+        cl_summary = classify_learner_claims(conn, learner_id)
+        defences = list_project_defences(conn, learner_id)
+        claim_to_evidence = {
+            "claims": cl_summary.get("claims", [])[:20],
+            "artifacts_count": len(cl_summary.get("artifacts", [])),
+            "artifacts": [
+                {
+                    "artifact_id": a["artifact_id"],
+                    "type": a["artifact_type"],
+                    "title": a["title"],
+                    "status": a["verification_status"],
+                    "claimed_skills": a["claimed_skills"],
+                }
+                for a in cl_summary.get("artifacts", [])[:8]
+            ],
+            "project_defences": [
+                {
+                    "defence_id": d["defence_id"],
+                    "project_title": d["project_title"],
+                    "status": d["status"],
+                    "receipt_id": d["receipt_id"],
+                }
+                for d in defences[:5]
+            ],
+        }
+    except Exception:
+        claim_to_evidence = None
+
     return {
         "context_type": "authorized_learner_assessment_and_resume_summary",
         "learner_id": learner_id,
@@ -218,6 +248,7 @@ def build_learner_rag_context(
         "role_requirements": role_reqs,
         "skills_needing_improvement": missing_or_gap_skills,
         "latest_resume_context": resume_ctx,
+        "claim_to_evidence_summary": claim_to_evidence,
         "privacy_scope": "private_learner_context_only",
     }
 
@@ -338,9 +369,30 @@ def build_recruitment_rag_context(conn: Connection, *, learner_id: str) -> dict[
             .where(db.job_applications.c.learner_id == learner_id)
         ).mappings()
     ]
+
+    # Beyond Binary 2.0: Proof Graph summary, Evidence Receipts & Proof Freshness for Binary Evidence Copilot
+    from backend.algorithms.proof_graph import build_proof_graph
+    from backend.services.evidence_receipts import list_learner_receipts
+
+    pg = build_proof_graph(conn, learner_id=learner_id)
+    receipts = list_learner_receipts(conn, learner_id=learner_id, limit=5)
+
     return {
         **base,
         "context_type": "authorized_learner_full_career_context",
         "available_demo_jobs": active_jobs,
         "applications": apps,
+        "proof_graph_summary": pg["summary"],
+        "proof_blockers": pg["blockers"][:5],
+        "freshness_alerts": [f for f in pg["freshness_queue"] if f["needs_reassessment"]][:3],
+        "recent_evidence_receipts": [
+            {
+                "receipt_id": r["receipt_id"],
+                "skill_id": r["skill_id"],
+                "source_type": r["source_type"],
+                "proficiency_level": r["proficiency_level"],
+                "confidence_interval": r["confidence_interval"],
+            }
+            for r in receipts
+        ],
     }

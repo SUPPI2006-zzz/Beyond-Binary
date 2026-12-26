@@ -9,9 +9,17 @@ from backend.routes.admin_auth import admin_auth_api
 from backend.routes.assessments import assessments_api
 from backend.routes.catalog import api
 from backend.routes.chat import chat_api
+from backend.routes.claims import claims_api
 from backend.routes.credentials import credentials_api
+from backend.routes.innovations import innovations_api
+from backend.routes.integrity import integrity_api
+from backend.routes.interviews import interviews_api
+from backend.routes.journey import journey_api
 from backend.routes.onboarding import onboarding_api
+from backend.routes.placement import placement_api
+from backend.routes.privacy_notifications import privacy_notifications_api
 from backend.routes.recruitment import recruitment_api
+from backend.routes.recruitment_pro import recruitment_pro_api
 from backend.routes.resumes import resumes_api
 from backend.routes.roadmaps import roadmaps_api
 
@@ -35,6 +43,14 @@ def create_app(url=None):
     limiter.limit("60 per minute")(roadmaps_api)
     limiter.limit("60 per minute")(credentials_api)
     limiter.limit("60 per minute")(recruitment_api)
+    limiter.limit("60 per minute")(recruitment_pro_api)
+    limiter.limit("40 per minute")(claims_api)
+    limiter.limit("40 per minute")(interviews_api)
+    limiter.limit("60 per minute")(integrity_api)
+    limiter.limit("60 per minute")(journey_api)
+    limiter.limit("60 per minute")(placement_api)
+    limiter.limit("60 per minute")(innovations_api)
+    limiter.limit("60 per minute")(privacy_notifications_api)
     limiter.limit("30 per minute")(chat_api)
     limiter.limit("40 per minute")(admin_auth_api)
     app.register_blueprint(api)
@@ -44,6 +60,14 @@ def create_app(url=None):
     app.register_blueprint(credentials_api)
     app.register_blueprint(onboarding_api)
     app.register_blueprint(recruitment_api)
+    app.register_blueprint(recruitment_pro_api)
+    app.register_blueprint(claims_api)
+    app.register_blueprint(interviews_api)
+    app.register_blueprint(integrity_api)
+    app.register_blueprint(journey_api)
+    app.register_blueprint(placement_api)
+    app.register_blueprint(innovations_api)
+    app.register_blueprint(privacy_notifications_api)
     app.register_blueprint(chat_api)
     app.register_blueprint(admin_auth_api)
 
@@ -52,6 +76,8 @@ def create_app(url=None):
         "/api/auth/validate-registration",
         "/api/issuer/public-keys",
         "/api/verify",
+        "/api/innovations/portable-bundle/verify",
+        "/api/resumes/ocr-capabilities",
         "/api/chat/status",
         "/api/rag/status",
         "/api/onboarding/catalog",
@@ -61,38 +87,52 @@ def create_app(url=None):
         "/api/skills",
         "/api/roles",
         "/api/resources",
-        "/api/verify",  # Changed from "/api/verify/" to "/api/verify" to match both /api/verify (POST) and /api/verify/* (GET)
-        "/api/jobs",
+        "/api/verify",
         "/api/analytics/skill-demand",
     )
     _PUBLIC_POST_PREFIXES = (
         "/api/verify",  # Allow POST /api/verify for credential verification
     )
 
+    def _is_public_endpoint(method: str, path: str) -> bool:
+        if path in _PUBLIC_EXACT:
+            return True
+        if method == "GET":
+            if path == "/api/jobs" or (path.startswith("/api/jobs/") and not path.endswith("/candidates")):
+                return True
+            if any(path == p.rstrip("/") or path.startswith(p) for p in _PUBLIC_GET_PREFIXES):
+                return True
+        if method == "POST" and any(path == p.rstrip("/") or path.startswith(p) for p in _PUBLIC_POST_PREFIXES):
+            return True
+        return False
+
     @app.before_request
     def enforce_production_auth_gate():
-        if os.getenv("BEYOND_BINARY_ENV", "development").strip().lower() != "production":
-            return None
         if request.method == "OPTIONS":
             return None
-        path = request.path
-        if path in _PUBLIC_EXACT:
+        from backend.middleware.auth import authenticate_request
+        from werkzeug.exceptions import Forbidden, Unauthorized
+
+        is_prod = os.getenv("BEYOND_BINARY_ENV", "development").strip().lower() == "production"
+        auth_header = request.headers.get("Authorization", "")
+
+        if not is_prod:
+            # In dev/test, populate g.auth_user whenever a Bearer token is supplied
+            if auth_header.startswith("Bearer "):
+                try:
+                    authenticate_request(required=True)
+                except (Unauthorized, Forbidden) as exc:
+                    return {"error": {"code": exc.code, "message": str(exc.description)}}, exc.code
             return None
-        if request.method == "GET" and any(path == p.rstrip("/") or path.startswith(p) for p in _PUBLIC_GET_PREFIXES):
+
+        if _is_public_endpoint(request.method, request.path):
             return None
-        if request.method == "POST" and any(path == p.rstrip("/") or path.startswith(p) for p in _PUBLIC_POST_PREFIXES):
-            return None
-        # All other routes require a verified Bearer token in production
-        if not path.startswith("/api/admin/") and path not in {"/api/auth/me", "/api/auth/session-event"}:
-            auth_header = request.headers.get("Authorization", "")
-            if not auth_header.startswith("Bearer "):
-                return {"error": {"code": 401, "message": "Authentication required in production."}}, 401
-            from backend.middleware.auth import verify_bearer_token
-            from werkzeug.exceptions import Unauthorized
+
+        if not request.path.startswith("/api/admin/") and request.path not in {"/api/auth/me", "/api/auth/session-event"}:
             try:
-                verify_bearer_token(auth_header[7:].strip())
-            except Unauthorized as exc:
-                return {"error": {"code": 401, "message": str(exc.description)}}, 401
+                authenticate_request(required=True)
+            except (Unauthorized, Forbidden) as exc:
+                return {"error": {"code": exc.code, "message": str(exc.description)}}, exc.code
         return None
 
     @app.after_request

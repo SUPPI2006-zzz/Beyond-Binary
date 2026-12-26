@@ -1,0 +1,68 @@
+# Beyond Binary 2.0 — Task Checklist
+
+> **Execution Rule**: Phases 0, 1, and 2 are complete and verified. Phases 3–8 remain pending explicit user approval.
+
+## Phase 0: Critical Security Remediation & Bug Fixes (Pre-Feature Gate) — COMPLETE
+- [x] **SEC-01**: Enforced `g.auth_user`, fail-closed auth gate, explicit public endpoints, and owner/org/role checks in `backend/app.py` and `backend/middleware/auth.py`.
+- [x] **SEC-02**: Enforced RBAC on appeals, calibration, placement drives/nominations, privacy export/delete, monitoring `aal2`, and `recruitment.py`/`recruitment_pro.py`.
+- [x] **SEC-03**: Removed `localStorage` & `user_metadata` role trust in `AuthContext.jsx`; `RoleGuard` waits for server `/api/auth/me`.
+- [x] **BUG-01 / BUG-01b**: Condensed `AppShell.jsx` desktop nav into 7 primary links + `2.0 Suite` menu and bound notification polling to active server recipient ID instead of `'L050'`.
+- [x] **BUG-02**: Eliminated React `act(...)` warnings in `frontend/src/test/v2_pages.test.jsx`.
+- [x] **BUG-03**: Lazy-loaded `SkillUniverse` & `FloatingScene`, skipped `FloatingScene` in `lowBandwidth`/`lite`, and split `three-core` / `r3f-vendor` / `auth-vendor` without altering 3D visuals/textures/animations.
+
+## Phase 1: Claim-to-Evidence Hardening — COMPLETE
+- [x] **Resume Intelligence (`document_parser.py`, `skill_extractor.py`, `resumes.py`, `LearnerPage.jsx`)**:
+  - Added image/scanned PDF OCR upload support, image magic/executable payload rejection, prompt-injection sanitization, duplicate skill collapse tracking, per-skill confidence & `self_reported: true` indicators, and `PATCH /api/resumes/<id>` manual correction & retry workflow.
+  - Surfaced live `get_ocr_capabilities()` availability status badge and scanned-PDF/image transcript retry form in `LearnerPage.jsx` & `JourneyHubPage.jsx`.
+- [x] **GitHub Verification (`claim_verifier.py`, `claims.py`, `JourneyHubPage.jsx`)**:
+  - Added SSRF-safe external URL validation (`validate_safe_external_url`), mandatory explicit consent (`external_consent_granted`) before live GitHub API calls, rate-limit/404/offline handling, editable manifest analyzing files/tests/README/dependencies/complexity/ownership, weighted scoring ignoring popularity/commits alone, and `PATCH /api/claims/artifacts/<id>` edit & retry.
+- [x] **Portfolio Verification (`claim_verifier.py`, `claims.py`, `JourneyHubPage.jsx`)**:
+  - Added multi-project portfolio URL/deployed URL/screenshot artifact validation, skill-to-project mapping, editable retry workflow, and admin/reviewer manual feedback endpoint (`PATCH /api/claims/artifacts/<id>/review`).
+- [x] **Certification Verification (`claim_verifier.py`, `claims.py`, `document_parser.py`, `JourneyHubPage.jsx`)**:
+  - Added optional certificate file upload & metadata extraction, issue/expiry tracking (`expired` detection), duplicate credential detection, explicit `pending` / `verified` / `expired` / `rejected` / `unverifiable` statuses (never auto-verified by upload alone), explainable decisions, and manual reviewer verification.
+- [x] **AI-Powered Project Defence (`claim_verifier.py`, `claims.py`, `JourneyHubPage.jsx`)**:
+  - Evidence-anchored questions linked to artifacts, multilingual support (`en`, `kn`, `hi`), contextual follow-up probe (`POST /api/claims/project-defence/<id>/follow-up`), individual contribution assessment, claims needing further evidence, human-review separation (`PATCH .../review`), and session history (`GET /api/claims/project-defence/<learner_id>`).
+- [x] **Unified Claim-to-Evidence Dashboard, DSA & RAG Integration (`claim_verifier.py`, `rag_context.py`, `JourneyHubPage.jsx`)**:
+  - Implemented `GET /api/claims/dashboard/<learner_id>` combining Hash Maps/Sets, Claim-to-Skill-to-Evidence Graph + iterative DFS traversal, Inverted Index, TF-IDF + Cosine Similarity, and Min-Heap Priority Queue of outstanding tasks with supporting evidence; linked to Proof Graph, Receipts, Passport, Assessment, and Hybrid RAG context (`claim_to_evidence_summary`).
+- [x] **Phase 1 Automated Tests & Full Verification**:
+  - Added `backend/tests/test_phase1_claims_hardening.py`, `frontend/src/test/phase1_claims_ui.test.jsx`, and `frontend/e2e/phase1_claims.spec.mjs`; verified `pytest` (`73 passed`), `eslint` (`0` errors), `vitest` (`16 passed`), `vite build`, Playwright (`2 passed`), and Desktop/Tablet/Mobile 12-route `0` overflow.
+
+## Phase 2: Intelligent Assessments, Playground, Calibration & Integrity — COMPLETE
+- [x] Added reproducible personalized question variant generator (`generate_question_variant` via `variant_seed`), topological prerequisite ranking (`compute_topological_skill_order`), inverted index (`build_question_inverted_index`), TF-IDF challenge matching (`search_questions_tfidf`), and greedy assessment scheduler (`build_assessment_schedule`) in `backend/algorithms/adaptive_engine.py`.
+- [x] Added 8 question formats (`mcq`, `msq`, `numerical`, `scenario`, `debugging`, `short_answer`, `architecture_design`, `practical_exercise`) and 9 domain role simulations (`software_development`, `data_science`, `cybersecurity`, `finance`, `electronics`, `healthcare`, `law`, `ui_ux`, `project_management`) in `backend/algorithms/challenge_bank.py`.
+- [x] Added multi-language static coding & SQL analyzer (`backend/algorithms/coding_analyzer.py`) supporting `python`, `sql`, `javascript`, `c`, `cpp`, `java` without host code execution, with clearly labeled `simulated_static_check` results.
+- [x] Upgraded `backend/services/ai_evaluator.py` with deterministic MCQ/MSQ/numerical grading, configurable rubric weights, `grading_source`, `supporting_evidence`, `missing_evidence`, and `improvement_recommendations`.
+- [x] Expanded `backend/algorithms/reviewer_calibration.py`, `backend/routes/innovations.py`, and `frontend/src/pages/AdminPage.jsx` with standardized rubrics, reference responses, inter-rater agreement %, score discrepancy alerts, human adjudication (`POST /api/innovations/reviewer-calibration/adjudicate`), and calibration UI.
+- [x] Added explicit consent focus telemetry (`focus_loss`), 90-day configurable retention, non-punitive guarantees, accessibility quick bar, integrated coding playground, and attempt history in `backend/routes/integrity.py` and `frontend/src/pages/AssessmentPage.jsx`.
+- [x] Added `backend/tests/test_phase2_assessments_integrity.py`, `frontend/src/test/phase2_assessments_ui.test.jsx`, and `frontend/e2e/phase2_assessments.spec.mjs`; verified `pytest` (`77 passed`), `eslint` (`0` errors), `vitest` (`18 passed`), `vite build`, Playwright (`3 passed`), and 5-viewport layout sweep (`0` overflow).
+
+## Phase 3: Multilingual AI Interviews & Unified Learner Journey (Pending Approval)
+- [ ] Expand `_DEFAULT_MODULES` in `backend/routes/journey.py` to cover all 13 `LEARNING_PATHS` (`PATH-01`..`PATH-13`).
+- [ ] Add completed interview history & report viewer to `frontend/src/pages/InterviewPage.jsx`.
+- [ ] Verify engagement isolation invariant with automated regression tests.
+
+## Phase 4: Passports, Portable Bundles, Proof Freshness & Simulator (Pending Approval)
+- [ ] Add standalone printable HTML dossier export in `backend/services/portable_bundle.py` and `frontend/src/pages/PassportPage.jsx`.
+- [ ] Add interactive node-type filtering & simulator preset buttons in `frontend/src/pages/ProofGraphPage.jsx`.
+- [ ] Add recruiter-side Binary Evidence Copilot prompts in `backend/services/rag_assistant.py` & `frontend/src/pages/AssistantPage.jsx`.
+
+## Phase 5: Advanced Recruitment & Placement Officer Parity (Pending Approval)
+- [ ] Add Learner Recruitment Inbox (offers accept/decline, schedules, messages, rejection feedback) in `frontend/src/pages/LearnerPage.jsx`.
+- [ ] Upgrade `frontend/src/pages/RecruiterPage.jsx` with structured scorecard, schedule, and offer creation forms.
+- [ ] Add nomination status updates and CSV cohort export to `backend/routes/placement.py` & `frontend/src/pages/PlacementPage.jsx`.
+
+## Phase 6: PWA Offline Auto-Sync, Mobile Polish & Performance (Pending Approval)
+- [ ] Implement automatic `bb_offline_queue_v2` replay on `online` event in `frontend/src/context/LowBandwidthContext.jsx`.
+- [ ] Verify 375px/768px mobile/tablet & 1280px desktop responsiveness and low-bandwidth zero-3D behavior.
+- [ ] Add Vitest offline-to-online sync tests.
+
+## Phase 7: Dedicated UI/UX Transformation (Dark & Light Modes) (Pending Approval)
+- [ ] Adapt collected design and animation references into original Beyond Binary components across all pages while preserving the 3D Skill Universe and Deep Arctic Intelligence visual identity.
+- [ ] Individually optimize Dark Mode and Light Mode contrast, surfaces, typography, and motion choreography (`immersive`, `balanced`, `lite`).
+- [ ] Run accessibility contrast & E2E visual regression checks across Desktop, Tablet, and Mobile.
+
+## Phase 8: Final Verification, Benchmarks, Neon Sync & Deployment (Pending Approval)
+- [ ] Run full `pytest`, `eslint`, `vitest`, Playwright E2E suite, and `vite build`.
+- [ ] Run `backend/scripts/benchmark_v2.py` and record measured latencies.
+- [ ] Synchronize and verify live Neon PostgreSQL deployment from a networked environment.
+- [ ] Update `docs/BEYOND_BINARY_2_0_IMPLEMENTATION_REPORT.md` & `docs/DEMO_WALKTHROUGH.md` with final verified results.

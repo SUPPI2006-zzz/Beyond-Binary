@@ -8,6 +8,7 @@ import { useMotionMode } from '../context/MotionContext'
 import { motion, AnimatePresence } from 'motion/react'
 
 const SUGGESTED = [
+  'Explain my Proof Graph and Evidence Receipts.',
   'What skills have I demonstrated and am I eligible for a credential?',
   'What skills am I missing for my target role?',
   'What should I study during Week 1?',

@@ -30,3 +30,5 @@ coverage/
 data/original/*
 !data/original/.gitkeep
 .neon
+
+.vercel

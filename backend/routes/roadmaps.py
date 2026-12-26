@@ -13,6 +13,7 @@ from werkzeug.exceptions import BadRequest, Forbidden, NotFound
 from backend.algorithms.knowledge_graph import PrerequisiteCycleError, SkillKnowledgeGraph
 from backend.algorithms.roadmap_optimizer import generate_personalized_roadmap
 from backend.algorithms.skill_gap_engine import analyze_role_skill_gap, rank_roles_by_readiness
+from backend.middleware.auth import enforce_learner_ownership
 from backend.models import schema as db
 from backend.services.rag_context import build_roadmap_rag_context
 from backend.services.resource_recommender import build_resource_index
@@ -34,6 +35,7 @@ def _engine():
 def _validate_learner_id(raw: Any) -> str:
     if not isinstance(raw, str) or not _LEARNER_RE.fullmatch(raw):
         raise BadRequest("Invalid learner_id format; expected L followed by 3 digits.")
+    enforce_learner_ownership(raw)
     return raw
 
 
@@ -83,6 +85,7 @@ def _authorize_roadmap(conn, roadmap_id: str, learner_id: str | None) -> dict[st
         raise NotFound("Roadmap not found.")
     if not learner_id or not _LEARNER_RE.fullmatch(learner_id) or row["learner_id"] != learner_id:
         raise Forbidden("Access restricted to the owning synthetic demo learner.")
+    enforce_learner_ownership(row["learner_id"])
     return dict(row)
 
 

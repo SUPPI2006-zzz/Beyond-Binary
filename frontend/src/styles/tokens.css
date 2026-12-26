@@ -371,3 +371,29 @@ body {
   outline: 2px solid var(--bb-focus);
   outline-offset: 2px;
 }
+
+/* Beyond Binary 2.0 Accessibility & Low-Bandwidth Modes */
+[data-dyslexia="true"] body {
+  letter-spacing: 0.03em;
+  word-spacing: 0.12em;
+  line-height: 1.75;
+}
+
+[data-contrast="high"] {
+  --bb-border: #64748B;
+  --bb-border-strong: #0F172A;
+}
+
+[data-theme="dark"][data-contrast="high"] {
+  --bb-border: #94A3B8;
+  --bb-border-strong: #F8FAFC;
+}
+
+[data-low-bandwidth="true"] .bb-heavy-visual {
+  display: none !important;
+}
+
+[data-low-bandwidth="true"] * {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}

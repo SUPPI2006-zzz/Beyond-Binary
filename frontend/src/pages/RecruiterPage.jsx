@@ -20,10 +20,31 @@ export default function RecruiterPage() {
   const [shortlist, setShortlist] = useState([])
   const [newJobTitle, setNewJobTitle] = useState('')
 
+  // Beyond Binary 2.0 Recruiter Pro + Innovations
+  const [compareIds, setCompareIds] = useState(['L050', 'L030'])
+  const [comparison, setComparison] = useState(null)
+  const [pools, setPools] = useState([])
+  const [newPoolName, setNewPoolName] = useState('')
+  const [savedSearches, setSavedSearches] = useState([])
+  const [roleChallenges, setRoleChallenges] = useState([])
+  const [rcTitle, setRcTitle] = useState('')
+  const [rcSkill, setRcSkill] = useState('S01')
+  const [rcPrompt, setRcPrompt] = useState('')
+  const [calibration, setCalibration] = useState(null)
+  const [calScore, setCalScore] = useState(3)
+  const [appId, setAppId] = useState('')
+  const [dossier, setDossier] = useState(null)
+  const [pipelineStage, setPipelineStage] = useState('interview')
+  const [msgBody, setMsgBody] = useState('')
+
   useEffect(() => {
     api.jobs().then((res) => setJobs(res.data || [])).catch(() => {})
     api.skillDemand().then((res) => setDemand(res.data)).catch(() => {})
     api.recruiterShortlist('REC01').then((res) => setShortlist(res.data || [])).catch(() => {})
+    api.listPools('REC01').then((res) => setPools(res.data || [])).catch(() => {})
+    api.listSavedSearches('REC01').then((res) => setSavedSearches(res.data || [])).catch(() => {})
+    api.listRoleChallenges().then((res) => setRoleChallenges(res.data || [])).catch(() => {})
+    api.reviewerCalibration().then((res) => setCalibration(res.data)).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -271,6 +292,147 @@ export default function RecruiterPage() {
             </div>
           )}
         </div>
+      </section>
+
+      {/* Candidate Comparison, Talent Pools & Saved Searches */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 border-t border-[var(--bb-border)] pt-6">
+        <div className="bb-dossier-card p-5 space-y-3">
+          <div className="bb-label-caps">Blind Candidate Comparison (2–4 Candidates)</div>
+          <div className="flex flex-wrap gap-2 items-center text-xs">
+            <input
+              value={compareIds.join(',')}
+              onChange={(e) => setCompareIds(e.target.value.split(',').map((s) => s.trim()).filter(Boolean))}
+              placeholder="L050,L030,L016"
+              className="flex-1 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 font-data"
+            />
+            <button
+              type="button"
+              onClick={() => api.compareCandidates({ learner_ids: compareIds, blind_review: blindReview }).then((r) => setComparison(r.data)).catch((e) => setShortlistMsg(e.message))}
+              className="bb-btn-cobalt px-3 py-1.5 text-xs cursor-pointer"
+            >
+              Compare
+            </button>
+          </div>
+          {comparison && (
+            <div className="space-y-2 text-xs">
+              {comparison.candidates.map((c) => (
+                <div key={c.candidate_id} className="rounded border border-[var(--bb-border)] p-2 font-data">
+                  <strong>{c.candidate_id}</strong> · Verified: {c.proof_summary.verified_skills_count} · Receipts: {c.proof_summary.receipts_count} · Freshness: {Math.round((c.proof_summary.overall_freshness || 1) * 100)}%
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bb-dossier-card p-5 space-y-3">
+          <div className="bb-label-caps">Talent Pools ({pools.length}) & Saved Searches ({savedSearches.length})</div>
+          <div className="flex gap-2">
+            <input value={newPoolName} onChange={(e) => setNewPoolName(e.target.value)} placeholder="New talent pool name..." className="flex-1 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs" />
+            <button
+              type="button"
+              onClick={() => newPoolName.trim() && api.createPool('REC01', { name: newPoolName.trim() }).then(() => { setNewPoolName(''); api.listPools('REC01').then((r) => setPools(r.data || [])) })}
+              className="bb-btn-titanium px-3 py-1.5 text-xs cursor-pointer"
+            >
+              Create Pool
+            </button>
+            <button
+              type="button"
+              onClick={() => queryText.trim() && api.createSavedSearch('REC01', { name: queryText.slice(0, 24), raw_query: queryText }).then(() => api.listSavedSearches('REC01').then((r) => setSavedSearches(r.data || [])))}
+              className="bb-btn-titanium px-3 py-1.5 text-xs cursor-pointer"
+            >
+              Save Current Query
+            </button>
+          </div>
+          <div className="text-xs font-data text-[var(--bb-ink-muted)] space-y-1">
+            {pools.map((p) => <div key={p.pool_id}>Pool: {p.name} ({p.members.length} members)</div>)}
+            {savedSearches.map((s) => <div key={s.search_id}>Saved Search: {s.name} — &ldquo;{s.raw_query}&rdquo;</div>)}
+          </div>
+        </div>
+      </section>
+
+      {/* Role Challenge Studio & Reviewer Calibration */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 border-t border-[var(--bb-border)] pt-6">
+        <div className="bb-dossier-card p-5 space-y-3">
+          <div className="bb-label-caps">Role Challenge Studio (Fairness-Checked)</div>
+          <div className="flex gap-2">
+            <input value={rcTitle} onChange={(e) => setRcTitle(e.target.value)} placeholder="Challenge title..." className="flex-1 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 text-xs" />
+            <select value={rcSkill} onChange={(e) => setRcSkill(e.target.value)} className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 font-data text-xs">
+              {['S01', 'S02', 'S03', 'S04', 'S05', 'S08', 'S09'].map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+          <textarea rows={2} value={rcPrompt} onChange={(e) => setRcPrompt(e.target.value)} placeholder="Practical role task prompt (automatically screened for bias terms)..." className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] p-2 text-xs" />
+          <button
+            type="button"
+            onClick={() => api.createRoleChallenge({ recruiter_id: 'REC01', skill_id: rcSkill, title: rcTitle, prompt_en: rcPrompt }).then(() => { setRcTitle(''); setRcPrompt(''); api.listRoleChallenges().then((r) => setRoleChallenges(r.data || [])) }).catch((e) => setShortlistMsg(e.message))}
+            className="bb-btn-cobalt px-3 py-1.5 text-xs cursor-pointer"
+          >
+            Publish Role Challenge
+          </button>
+          <div className="text-xs font-data text-[var(--bb-ink-muted)]">
+            Active Studio Challenges: {roleChallenges.length}
+          </div>
+        </div>
+
+        <div className="bb-dossier-card p-5 space-y-3">
+          <div className="bb-label-caps">Reviewer Calibration System</div>
+          {calibration?.available_anchor_probes?.[0] && (
+            <div className="text-xs space-y-2">
+              <div className="rounded border border-[var(--bb-border)] p-2 bg-[var(--bb-surface-elevated)]">
+                Anchor Probe #{calibration.available_anchor_probes[0].probe_id}: {calibration.available_anchor_probes[0].answer_text?.slice(0, 140)}…
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="font-data">Score (0-4):
+                  <input type="number" min="0" max="4" value={calScore} onChange={(e) => setCalScore(Number(e.target.value))} className="ml-2 w-14 rounded border border-[var(--bb-border)] px-2 py-1" />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => api.submitCalibration({ reviewer_id: 'REC01', probe_id: calibration.available_anchor_probes[0].probe_id, reviewer_score: calScore }).then(() => api.reviewerCalibration().then((r) => setCalibration(r.data)))}
+                  className="bb-btn-titanium px-3 py-1 text-xs cursor-pointer"
+                >
+                  Submit Calibration
+                </button>
+              </div>
+            </div>
+          )}
+          {(calibration?.reviewers || []).map((rv) => (
+            <div key={rv.reviewer_id} className="font-data text-xs text-[var(--bb-ink-muted)]">
+              {rv.reviewer_id}: Reliability {rv.reliability_score}% · MAE {rv.mean_absolute_error} · Status: {rv.calibration_status}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Application Pipeline, Scorecards, Messaging, Offers & Rejection Feedback */}
+      <section className="bb-dossier-card p-5 space-y-3">
+        <div className="bb-label-caps">Applicant Dossier, Pipeline, Scorecards, Messaging & Offers</div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <input value={appId} onChange={(e) => setAppId(e.target.value)} placeholder="Application ID (e.g. APP-...)" className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 font-data min-w-[200px]" />
+          <button type="button" onClick={() => appId.trim() && api.applicationDossier(appId.trim()).then((r) => setDossier(r.data)).catch((e) => setShortlistMsg(e.message))} className="bb-btn-titanium px-3 py-1.5 cursor-pointer">
+            Load Dossier
+          </button>
+          <select value={pipelineStage} onChange={(e) => setPipelineStage(e.target.value)} className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 font-data">
+            {['applied', 'screening', 'technical_round', 'interview', 'offer', 'hired', 'rejected'].map((st) => <option key={st} value={st}>{st}</option>)}
+          </select>
+          <button type="button" onClick={() => appId.trim() && api.updatePipeline(appId.trim(), { stage: pipelineStage, updated_by: 'REC01' }).then(() => api.applicationDossier(appId.trim()).then((r) => setDossier(r.data)))} className="bb-btn-cobalt px-3 py-1.5 cursor-pointer">
+            Update Stage
+          </button>
+        </div>
+        {dossier && (
+          <div className="text-xs space-y-2 border-t border-[var(--bb-border)] pt-3">
+            <div className="font-data">
+              {dossier.posting_title} · Learner {dossier.learner_id} · Stage: <strong>{dossier.pipeline_stage}</strong> · Scorecards: {dossier.scorecards.length} · Schedules: {dossier.schedules.length}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input value={msgBody} onChange={(e) => setMsgBody(e.target.value)} placeholder="Message candidate..." className="flex-1 rounded border border-[var(--bb-border)] px-2 py-1" />
+              <button type="button" onClick={() => msgBody.trim() && api.sendAppMessage(dossier.application_id, { sender_role: 'recruiter', sender_id: 'REC01', body: msgBody }).then(() => { setMsgBody(''); api.applicationDossier(dossier.application_id).then((r) => setDossier(r.data)) })} className="bb-btn-titanium px-2.5 py-1 cursor-pointer">
+                Send Message
+              </button>
+              <button type="button" onClick={() => api.issueRejectionFeedback(dossier.application_id, { summary: 'Close remaining skill gaps before reapplying.' }).then(() => api.applicationDossier(dossier.application_id).then((r) => setDossier(r.data)))} className="bb-btn-titanium px-2.5 py-1 cursor-pointer">
+                Send Evidence Rejection Feedback
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   )

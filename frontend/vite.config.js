@@ -9,10 +9,12 @@ export default defineConfig({
       output: {
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'auth-vendor': ['@supabase/supabase-js', '@neondatabase/auth'],
           'motion-vendor': ['motion'],
           'gsap-vendor': ['gsap', '@gsap/react'],
           'charts-vendor': ['recharts'],
-          'three-vendor': ['three', '@react-three/fiber', '@react-three/drei'],
+          'three-core': ['three'],
+          'r3f-vendor': ['@react-three/fiber', '@react-three/drei'],
         },
       },
     },

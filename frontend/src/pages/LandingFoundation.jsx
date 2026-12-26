@@ -1,14 +1,20 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useScroll, useTransform } from 'motion/react'
 import { ArrowRight, CheckCircle2, ChevronDown, Compass, Globe2, Layers, ShieldCheck } from 'lucide-react'
 import { SplitMark } from '../components/SplitMark'
 import { SegmentedMeter } from '../components/MotionPrimitives'
-import { FloatingScene } from '../components/FloatingScene'
-import { SkillUniverse } from '../components/SkillUniverse'
 import { StorytellingShowcase } from '../components/StorytellingShowcase'
 import { useMotionMode } from '../context/MotionContext'
+import { useLowBandwidth } from '../context/LowBandwidthContext'
 import { useAuth } from '../context/AuthContext'
+
+const FloatingScene = lazy(() =>
+  import('../components/FloatingScene').then((m) => ({ default: m.FloatingScene }))
+)
+const SkillUniverse = lazy(() =>
+  import('../components/SkillUniverse').then((m) => ({ default: m.SkillUniverse }))
+)
 
 const STORY_BEATS = [
   {
@@ -109,6 +115,7 @@ function MagneticCTA({ to, href, onClick, children, className }) {
 
 export default function LandingFoundation() {
   const { mode, config } = useMotionMode()
+  const { lowBandwidth } = useLowBandwidth()
   const { isAuthenticated } = useAuth()
   const [activeStage, setActiveStage] = useState('credential')
   const heroRef = useRef(null)
@@ -126,7 +133,11 @@ export default function LandingFoundation() {
         className="relative flex min-h-[calc(100vh-4rem)] w-full flex-col items-center justify-center overflow-hidden px-4 py-16 text-center"
       >
         {/* Asymmetric Floating 3D Geometric Objects (silk ribbons run persistently via GlobalAnimatedBackground) */}
-        <FloatingScene />
+        {!lowBandwidth && mode !== 'lite' && (
+          <Suspense fallback={null}>
+            <FloatingScene />
+          </Suspense>
+        )}
 
         {/* Centrally Aligned Hero Typography & CTAs */}
         <motion.div
@@ -199,9 +210,17 @@ export default function LandingFoundation() {
 
       {/* Content Sections — seamless transition below the full-screen hero */}
       <div className="mx-auto max-w-7xl px-4 md:px-8">
-        {/* Interactive Skill Universe Ecosystem */}
+        {/* Interactive Skill Universe Ecosystem (lazy-loaded; preserved untouched) */}
         <section id="skill-universe" className="py-16 md:py-20 scroll-mt-20">
-          <SkillUniverse />
+          <Suspense
+            fallback={
+              <div className="rounded-[16px] border border-[var(--bb-border)] bg-[var(--bb-surface)] p-8 text-center font-data text-xs text-[var(--bb-ink-muted)]">
+                Loading 3D Skill Universe…
+              </div>
+            }
+          >
+            <SkillUniverse />
+          </Suspense>
         </section>
 
         {/* Interactive 7-Scene GSAP Storytelling Showcase */}

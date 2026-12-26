@@ -54,6 +54,7 @@ export const api = {
 
   analyzeResumeText: (body) => apiRequest('/resumes/analyze-text', { method: 'POST', body }),
   analyzeResumeFile: (formData) => apiRequest('/resumes/analyze', { method: 'POST', body: formData, isFormData: true }),
+  correctResume: (id, body) => apiRequest(`/resumes/${id}`, { method: 'PATCH', body }),
   deleteResume: (id, learnerId) => apiRequest(`/resumes/${id}?learner_id=${learnerId}`, { method: 'DELETE' }),
 
   startAssessment: (body) => apiRequest('/assessments/start', { method: 'POST', body }),
@@ -92,4 +93,105 @@ export const api = {
   getChatSession: (sid, learnerId) => apiRequest(`/chat/sessions/${sid}?learner_id=${learnerId}`),
   sendChatMessage: (sid, body) => apiRequest(`/chat/sessions/${sid}/message`, { method: 'POST', body }),
   deleteChatSession: (sid, learnerId) => apiRequest(`/chat/sessions/${sid}?learner_id=${learnerId}`, { method: 'DELETE' }),
+
+  // Beyond Binary 2.0: Claims, OCR, GitHub, Portfolio, Certificate & Project Defence
+  ocrCapabilities: () => apiRequest('/resumes/ocr-capabilities'),
+  analyzeResumeOcr: (formData) => apiRequest('/resumes/ocr', { method: 'POST', body: formData, isFormData: true }),
+  classifiedClaims: (learnerId) => apiRequest(`/claims/classified/${learnerId}`),
+  claimsDashboard: (learnerId, roleId = '') => apiRequest(`/claims/dashboard/${learnerId}${roleId ? `?role_id=${roleId}` : ''}`),
+  verifyGithub: (body) => apiRequest('/claims/verify/github', { method: 'POST', body }),
+  verifyPortfolio: (body) => apiRequest('/claims/verify/portfolio', { method: 'POST', body }),
+  verifyCertificate: (body) => apiRequest('/claims/verify/certificate', { method: 'POST', body }),
+  verifyCertificateUpload: (formData) => apiRequest('/claims/verify/certificate', { method: 'POST', body: formData, isFormData: true }),
+  updateArtifact: (artifactId, body) => apiRequest(`/claims/artifacts/${artifactId}`, { method: 'PATCH', body }),
+  reviewArtifact: (artifactId, body) => apiRequest(`/claims/artifacts/${artifactId}/review`, { method: 'PATCH', body }),
+  projectDefenceHistory: (learnerId) => apiRequest(`/claims/project-defence/${learnerId}`),
+  startProjectDefence: (body) => apiRequest('/claims/project-defence/start', { method: 'POST', body }),
+  followUpProjectDefence: (defenceId, body) => apiRequest(`/claims/project-defence/${defenceId}/follow-up`, { method: 'POST', body }),
+  submitProjectDefence: (defenceId, body) => apiRequest(`/claims/project-defence/${defenceId}/submit`, { method: 'POST', body }),
+
+  // Assessment Extensions
+  assessmentHistory: (learnerId) => apiRequest(`/learners/${learnerId}/assessments`),
+  codingProblems: () => apiRequest('/assessments/coding-problems'),
+  reassessStale: (body) => apiRequest('/assessments/reassess-stale', { method: 'POST', body }),
+  staticCodingAnalysis: (body) => apiRequest('/assessments/coding-analysis', { method: 'POST', body }),
+  schedulePreview: (body) => apiRequest('/assessments/schedule-preview', { method: 'POST', body }),
+
+  // Multilingual AI Interviews
+  startInterview: (body) => apiRequest('/interviews/start', { method: 'POST', body }),
+  respondInterview: (sid, body) => apiRequest(`/interviews/${sid}/respond`, { method: 'POST', body }),
+  getInterview: (sid, learnerId) => apiRequest(`/interviews/${sid}?learner_id=${learnerId}`),
+
+  // Integrity, Identity Checks & Appeals
+  logIntegrityEvent: (body) => apiRequest('/integrity/events', { method: 'POST', body }),
+  getIdentityCheck: (learnerId) => apiRequest(`/integrity/identity-check/${learnerId}`),
+  saveIdentityCheck: (body) => apiRequest('/integrity/identity-check', { method: 'POST', body }),
+  revokeIdentityCheck: (learnerId) => apiRequest(`/integrity/identity-check/${learnerId}`, { method: 'DELETE' }),
+  listIntegrityFlags: (learnerId = '') => apiRequest(`/integrity/flags${learnerId ? `?learner_id=${learnerId}` : ''}`),
+  listAppeals: (learnerId = '') => apiRequest(`/integrity/appeals${learnerId ? `?learner_id=${learnerId}` : ''}`),
+  submitAppeal: (body) => apiRequest('/integrity/appeals', { method: 'POST', body }),
+  resolveAppeal: (appealId, body) => apiRequest(`/integrity/appeals/${appealId}`, { method: 'PATCH', body }),
+
+  // Unified Learner Journey & Strictly Isolated Engagement
+  journeyNextAction: (learnerId) => apiRequest(`/journey/${learnerId}/next-action`),
+  journeyModules: (params = '') => apiRequest(`/journey/modules${params ? `?${params}` : ''}`),
+  journeyProgress: (learnerId) => apiRequest(`/journey/${learnerId}/progress`),
+  completeModule: (moduleId, body) => apiRequest(`/journey/modules/${moduleId}/complete`, { method: 'POST', body }),
+  engagementProfile: (learnerId) => apiRequest(`/engagement/${learnerId}`),
+  engagementCheckin: (body) => apiRequest('/engagement/checkin', { method: 'POST', body }),
+  engagementLeaderboard: () => apiRequest('/engagement/leaderboard'),
+  communityPosts: () => apiRequest('/engagement/community'),
+  createCommunityPost: (body) => apiRequest('/engagement/community', { method: 'POST', body }),
+  cheerCommunityPost: (postId) => apiRequest(`/engagement/community/${postId}/cheer`, { method: 'POST' }),
+
+  // Credential Sharing & History
+  updateCredentialSharing: (credId, body) => apiRequest(`/credentials/${credId}/sharing`, { method: 'PATCH', body }),
+  credentialHistory: (credId) => apiRequest(`/credentials/${credId}/history`),
+
+  // Advanced Recruitment Pro
+  compareCandidates: (body) => apiRequest('/recruiters/compare', { method: 'POST', body }),
+  listPools: (recruiterId) => apiRequest(`/recruiters/${recruiterId}/pools`),
+  createPool: (recruiterId, body) => apiRequest(`/recruiters/${recruiterId}/pools`, { method: 'POST', body }),
+  addPoolMember: (poolId, body) => apiRequest(`/recruiters/pools/${poolId}/members`, { method: 'POST', body }),
+  listSavedSearches: (recruiterId) => apiRequest(`/recruiters/${recruiterId}/saved-searches`),
+  createSavedSearch: (recruiterId, body) => apiRequest(`/recruiters/${recruiterId}/saved-searches`, { method: 'POST', body }),
+  applicationDossier: (appId) => apiRequest(`/applications/${appId}/dossier`),
+  updatePipeline: (appId, body) => apiRequest(`/applications/${appId}/pipeline`, { method: 'PATCH', body }),
+  createScorecard: (appId, body) => apiRequest(`/applications/${appId}/scorecards`, { method: 'POST', body }),
+  createSchedule: (appId, body) => apiRequest(`/applications/${appId}/schedules`, { method: 'POST', body }),
+  sendAppMessage: (appId, body) => apiRequest(`/applications/${appId}/messages`, { method: 'POST', body }),
+  extendOffer: (appId, body) => apiRequest(`/applications/${appId}/offer`, { method: 'POST', body }),
+  respondOffer: (offerId, body) => apiRequest(`/offers/${offerId}`, { method: 'PATCH', body }),
+  issueRejectionFeedback: (appId, body) => apiRequest(`/applications/${appId}/rejection-feedback`, { method: 'POST', body }),
+
+  // Placement Officer Dashboard
+  placementConsent: (learnerId) => apiRequest(`/placement/consent/${learnerId}`),
+  updatePlacementConsent: (learnerId, body) => apiRequest(`/placement/consent/${learnerId}`, { method: 'PUT', body }),
+  placementDashboard: () => apiRequest('/placement/dashboard'),
+  campusDrives: () => apiRequest('/placement/drives'),
+  createCampusDrive: (body) => apiRequest('/placement/drives', { method: 'POST', body }),
+  nominateStudent: (driveId, body) => apiRequest(`/placement/drives/${driveId}/nominate`, { method: 'POST', body }),
+
+  // 9 Original Innovations
+  proofGraph: (learnerId, roleId = '') => apiRequest(`/innovations/proof-graph/${learnerId}${roleId ? `?role_id=${roleId}` : ''}`),
+  evidenceReceipts: (learnerId) => apiRequest(`/innovations/evidence-receipts/${learnerId}`),
+  verifyReceipt: (receiptId) => apiRequest(`/innovations/evidence-receipts/verify/${receiptId}`),
+  readinessSimulator: (body) => apiRequest('/innovations/readiness-simulator', { method: 'POST', body }),
+  listRoleChallenges: () => apiRequest('/innovations/role-challenge-studio'),
+  createRoleChallenge: (body) => apiRequest('/innovations/role-challenge-studio', { method: 'POST', body }),
+  proofFreshness: (learnerId) => apiRequest(`/innovations/proof-freshness/${learnerId}`),
+  reviewerCalibration: () => apiRequest('/innovations/reviewer-calibration'),
+  submitCalibration: (body) => apiRequest('/innovations/reviewer-calibration', { method: 'POST', body }),
+  adjudicateCalibration: (body) => apiRequest('/innovations/reviewer-calibration/adjudicate', { method: 'POST', body }),
+  portableBundle: (learnerId) => apiRequest(`/innovations/portable-bundle/${learnerId}`),
+  verifyPortableBundle: (bundle) => apiRequest('/innovations/portable-bundle/verify', { method: 'POST', body: bundle }),
+  getAccessibility: (learnerId) => apiRequest(`/innovations/accessibility/${learnerId}`),
+  saveAccessibility: (learnerId, body) => apiRequest(`/innovations/accessibility/${learnerId}`, { method: 'PUT', body }),
+
+  // Notifications, Privacy & Monitoring
+  notifications: (recipientId) => apiRequest(`/notifications?recipient_id=${recipientId}`),
+  markNotificationRead: (id) => apiRequest(`/notifications/${id}/read`, { method: 'PATCH' }),
+  privacyExport: (learnerId) => apiRequest(`/privacy/export/${learnerId}`),
+  privacyDeleteRequest: (body) => apiRequest('/privacy/delete-request', { method: 'POST', body }),
+  monitoringMetrics: () => apiRequest('/monitoring/metrics'),
 }

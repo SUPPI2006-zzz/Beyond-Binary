@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import functools
+import hmac
 import os
 import uuid
 from typing import Any
@@ -15,23 +16,41 @@ from werkzeug.exceptions import Forbidden, Unauthorized
 from backend.models import schema as db
 
 
-def _get_auth_provider() -> str:
-    """Determine which auth provider is configured."""
-    neon_auth_url = os.environ.get("NEON_AUTH_BASE_URL", "").strip()
+def _get_auth_provider(token: str | None = None) -> str:
+    """Determine which configured auth provider to verify against."""
+    neon_auth_url = os.environ.get("NEON_AUTH_BASE_URL", "").strip().rstrip("/")
     neon_jwks = os.environ.get("NEON_AUTH_JWKS_URL", "").strip()
     supabase_jwks = os.environ.get("SUPABASE_JWKS_URL", "").strip()
     supabase_secret = os.environ.get("SUPABASE_JWT_SECRET", "").strip()
-    
-    if neon_auth_url and neon_jwks:
+    supabase_issuer = os.environ.get("SUPABASE_JWT_ISSUER", "").strip().rstrip("/")
+
+    neon_ok = bool(neon_auth_url and neon_jwks)
+    supabase_ok = bool(supabase_jwks or supabase_secret)
+
+    if neon_ok and supabase_ok:
+        if token:
+            try:
+                unverified_claims = jwt.decode(token, options={"verify_signature": False})
+                iss = str(unverified_claims.get("iss") or "").strip().rstrip("/")
+                if supabase_issuer and iss == supabase_issuer:
+                    return "supabase"
+                if iss == neon_auth_url:
+                    return "neon"
+            except jwt.InvalidTokenError:
+                pass
+        if supabase_secret and not supabase_jwks:
+            return "supabase"
         return "neon"
-    elif supabase_jwks or supabase_secret:
+    if neon_ok:
+        return "neon"
+    if supabase_ok:
         return "supabase"
     return "none"
 
 
-def _allowed_algorithms() -> list[str]:
+def _allowed_algorithms(provider: str | None = None) -> list[str]:
     """Get allowed JWT algorithms based on auth provider."""
-    provider = _get_auth_provider()
+    provider = provider or _get_auth_provider()
     if provider == "neon":
         # Neon Better Auth uses RS256 by default
         return ["RS256", "ES256"]
@@ -50,7 +69,7 @@ def verify_bearer_token(token: str) -> dict[str, Any]:
     if not token or token.count(".") != 2:
         raise Unauthorized("Malformed authentication token.")
 
-    provider = _get_auth_provider()
+    provider = _get_auth_provider(token)
     
     if provider == "none":
         raise Unauthorized("Authentication provider is not configured on the server.")
@@ -73,7 +92,7 @@ def verify_bearer_token(token: str) -> dict[str, Any]:
     # Verify algorithm
     header = jwt.get_unverified_header(token)
     alg = header.get("alg")
-    allowed = _allowed_algorithms()
+    allowed = _allowed_algorithms(provider)
     if alg not in allowed:
         raise Unauthorized(f"Disallowed JWT signing algorithm '{alg}'.")
 
@@ -134,7 +153,26 @@ def _load_server_account(user_id: str) -> dict[str, Any] | None:
                 db.account_statuses.c.email_verified,
             ).where(db.account_statuses.c.user_id == user_id)
         ).mappings().one_or_none()
-        return dict(row) if row else None
+        learner_id = conn.execute(
+            select(db.learners.c.id).where(db.learners.c.user_id == user_id)
+        ).scalar_one_or_none()
+        rec_row = conn.execute(
+            select(db.recruiters.c.id, db.recruiters.c.org_id).where(db.recruiters.c.user_id == user_id)
+        ).mappings().one_or_none()
+        officer_id = conn.execute(
+            select(db.placement_officers.c.id).where(db.placement_officers.c.user_id == user_id)
+        ).scalar_one_or_none()
+
+        base = dict(row) if row else {}
+        if not base and not learner_id and not rec_row and not officer_id:
+            return None
+        return {
+            **base,
+            "learner_id": learner_id,
+            "recruiter_id": rec_row["id"] if rec_row else None,
+            "org_id": rec_row["org_id"] if rec_row else None,
+            "officer_id": officer_id,
+        }
 
 
 def _log_auth_failure(reason: str, user_id: str | None = None) -> None:
@@ -156,38 +194,125 @@ def _log_auth_failure(reason: str, user_id: str | None = None) -> None:
         pass
 
 
-def require_auth(fn):
-    """Require a valid verified Supabase JWT and active (non-suspended) server account."""
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        auth_header = request.headers.get("Authorization", "")
-        if not auth_header.startswith("Bearer "):
+def authenticate_request(*, required: bool = True) -> dict[str, Any] | None:
+    """Verify Bearer JWT, reject suspended accounts, and populate server-managed g.auth_user."""
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        if required:
             _log_auth_failure("missing_bearer_token")
             raise Unauthorized("Bearer authentication token required.")
-        token = auth_header[7:].strip()
-        try:
-            claims = verify_bearer_token(token)
-        except Unauthorized as exc:
-            _log_auth_failure(str(exc.description))
-            raise
+        return None
 
-        user_id = claims["sub"]
-        account = _load_server_account(user_id)
-        if account is not None and account["status"] == "suspended":
-            _log_auth_failure("account_suspended", user_id=user_id)
-            raise Forbidden("Account is suspended.")
+    token = auth_header[7:].strip()
+    try:
+        claims = verify_bearer_token(token)
+    except Unauthorized as exc:
+        _log_auth_failure(str(exc.description))
+        raise
 
-        # NEVER trust editable user_metadata.role — strictly use server-managed DB role
-        server_role = account["role"] if account else "learner"
-        g.auth_user = {
-            "user_id": user_id,
-            "email": claims.get("email"),
-            "role": server_role,
-            "aal": claims.get("aal", "aal1"),
-            "session_id": claims.get("session_id"),
-            "email_verified": bool(account["email_verified"]) if account else bool(claims.get("email_confirmed_at")),
-            "account_status": account["status"] if account else "active",
-        }
+    user_id = claims["sub"]
+    account = _load_server_account(user_id)
+    if account is not None and account.get("status") == "suspended":
+        _log_auth_failure("account_suspended", user_id=user_id)
+        raise Forbidden("Account is suspended.")
+
+    # NEVER trust editable user_metadata.role — strictly use server-managed DB role
+    server_role = account.get("role") if (account and account.get("role")) else "learner"
+    g.auth_user = {
+        "user_id": user_id,
+        "email": claims.get("email"),
+        "role": server_role,
+        "aal": claims.get("aal", "aal1"),
+        "session_id": claims.get("session_id"),
+        "email_verified": bool(account.get("email_verified")) if (account and "email_verified" in account) else bool(claims.get("email_confirmed_at")),
+        "account_status": account.get("status", "active") if account else "active",
+        "learner_id": account.get("learner_id") if account else None,
+        "recruiter_id": account.get("recruiter_id") if account else None,
+        "org_id": account.get("org_id") if account else None,
+        "officer_id": account.get("officer_id") if account else None,
+    }
+    return g.auth_user
+
+
+def current_auth_user() -> dict[str, Any] | None:
+    return getattr(g, "auth_user", None)
+
+
+def enforce_learner_ownership(learner_id: str) -> None:
+    """When authenticated (always in production), restrict learner resources to the owner or admin."""
+    user = current_auth_user()
+    if user is None:
+        return
+    if user["role"] == "admin":
+        return
+    if user["role"] != "learner":
+        _log_auth_failure(f"learner_resource_role_denied:{user['role']}", user_id=user["user_id"])
+        raise Forbidden("Learner or administrator role required.")
+    allowed_ids = {i for i in (user.get("learner_id"), user.get("user_id")) if i}
+    if learner_id not in allowed_ids:
+        _log_auth_failure("cross_learner_access_denied", user_id=user["user_id"])
+        raise Forbidden("Access denied: resource belongs to another learner.")
+
+
+def enforce_recruiter_ownership(recruiter_id: str | None = None, *, org_id: str | None = None) -> None:
+    """When authenticated (always in production), restrict recruiter resources to owning recruiter/org or admin."""
+    user = current_auth_user()
+    if user is None:
+        return
+    if user["role"] == "admin":
+        return
+    if user["role"] != "recruiter":
+        _log_auth_failure(f"recruiter_resource_role_denied:{user['role']}", user_id=user["user_id"])
+        raise Forbidden("Recruiter or administrator role required.")
+    if recruiter_id is not None and user.get("recruiter_id") != recruiter_id:
+        _log_auth_failure("cross_recruiter_access_denied", user_id=user["user_id"])
+        raise Forbidden("Access denied: resource belongs to another recruiter.")
+    if org_id is not None and user.get("org_id") != org_id:
+        _log_auth_failure("cross_organization_access_denied", user_id=user["user_id"])
+        raise Forbidden("Access denied: resource belongs to another organization.")
+
+
+def enforce_placement_officer() -> None:
+    """When authenticated (always in production), require admin or registered placement officer."""
+    user = current_auth_user()
+    if user is None:
+        return
+    if user["role"] == "admin" or user.get("officer_id"):
+        return
+    _log_auth_failure("placement_officer_role_denied", user_id=user["user_id"])
+    raise Forbidden("Placement officer or administrator authorization required.")
+
+
+def require_admin_or_issuer_token(*, require_mfa_in_prod: bool = True) -> str:
+    """Enforce either admin JWT (aal2 in production) or constant-time X-Issuer-Admin-Token."""
+    user = current_auth_user() or authenticate_request(required=False)
+    is_prod = os.environ.get("BEYOND_BINARY_ENV", "development").strip().lower() == "production"
+    if user is not None:
+        if user["role"] == "admin":
+            if is_prod and require_mfa_in_prod and user.get("aal") != "aal2":
+                _log_auth_failure("mfa_aal2_required", user_id=user["user_id"])
+                raise Forbidden("Multi-factor authentication (aal2) is required.")
+            return user["user_id"]
+        _log_auth_failure(f"privileged_mutation_role_denied:{user['role']}", user_id=user["user_id"])
+        raise Forbidden("Administrator or authorized reviewer permissions required.")
+
+    expected = os.environ.get("ISSUER_ADMIN_TOKEN", "").strip()
+    if not expected:
+        if is_prod:
+            raise Unauthorized("Administrator authentication required.")
+        expected = "dev-issuer-admin-token"
+    provided = request.headers.get("X-Issuer-Admin-Token", "").strip()
+    if provided and hmac.compare_digest(provided, expected):
+        return "issuer-admin-token"
+    _log_auth_failure("missing_privileged_admin_auth")
+    raise Forbidden("Authorized administrator or reviewer token required.")
+
+
+def require_auth(fn):
+    """Require a valid verified JWT and active (non-suspended) server account."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        authenticate_request(required=True)
         return fn(*args, **kwargs)
     return wrapper
 

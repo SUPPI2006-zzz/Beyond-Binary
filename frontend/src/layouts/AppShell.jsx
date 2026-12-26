@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
@@ -9,6 +9,13 @@ import {
   ShieldCheck,
   Briefcase,
   MessageSquare,
+  GitBranch,
+  GraduationCap,
+  Mic,
+  Lock,
+  Bell,
+  WifiOff,
+  Zap,
   Sun,
   Moon,
   SlidersHorizontal,
@@ -20,6 +27,8 @@ import {
 import { useTheme } from '../context/ThemeContext'
 import { useMotionMode } from '../context/MotionContext'
 import { useAuth } from '../context/AuthContext'
+import { useLowBandwidth } from '../context/LowBandwidthContext'
+import { api } from '../services/api'
 import { MOTION_MODES, MOTION_MODE_LABELS } from '../animations/config'
 import { SplitMark } from '../components/SplitMark'
 import { PillIndicator, OriginMenu } from '../components/MotionPrimitives'
@@ -28,7 +37,7 @@ import { BrandIntro } from '../components/BrandIntro'
 import { GlobalAnimatedBackground } from '../components/GlobalAnimatedBackground'
 import { SquashToggle } from '../components/InteractiveControls'
 
-const NAV_ITEMS = [
+const PRIMARY_NAV_ITEMS = [
   { to: '/', label: 'Home', short: 'Home', icon: Compass, roles: 'all' },
   { to: '/learner', label: 'Learner', short: 'Learner', icon: LayoutDashboard, roles: 'learner' },
   { to: '/assessment', label: 'Assess', short: 'Assess', icon: ClipboardCheck, roles: 'learner' },
@@ -38,18 +47,51 @@ const NAV_ITEMS = [
   { to: '/assistant', label: 'Assistant', short: 'RAG', icon: MessageSquare, roles: 'all' },
 ]
 
+const SUITE_NAV_ITEMS = [
+  { to: '/journey', label: 'Journey Hub & Labs', short: 'Journey', icon: Compass, roles: 'learner' },
+  { to: '/interviews', label: 'AI Interview', short: 'Interview', icon: Mic, roles: 'learner' },
+  { to: '/proof-graph', label: 'Proof Graph & Simulator', short: 'Graph', icon: GitBranch, roles: 'all' },
+  { to: '/placement', label: 'Placement Officer', short: 'Campus', icon: GraduationCap, roles: 'all' },
+  { to: '/privacy', label: 'Privacy & Accessibility', short: 'Privacy', icon: Lock, roles: 'all' },
+]
+
+const ALL_NAV_ITEMS = [...PRIMARY_NAV_ITEMS, ...SUITE_NAV_ITEMS]
+
 export function AppShell() {
   const { theme, toggleTheme } = useTheme()
   const { mode, setMode, config, prefersReduced } = useMotionMode()
-  const { isAuthenticated, user, role, signOut } = useAuth()
+  const { isAuthenticated, user, role, learnerId, recruiterId, officerId, signOut } = useAuth()
+  const { lowBandwidth, toggleLowBandwidth, isOnline, offlineQueue } = useLowBandwidth()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [notifs, setNotifs] = useState([])
   const location = useLocation()
+
+  const activeRecipientId = isAuthenticated
+    ? (learnerId || recruiterId || officerId || user?.id || null)
+    : null
+
+  useEffect(() => {
+    if (!activeRecipientId) {
+      setNotifs([])
+      return
+    }
+    api.notifications(activeRecipientId)
+      .then((res) => setNotifs(res.data || []))
+      .catch(() => {})
+  }, [activeRecipientId, location.pathname])
+
+  const unreadCount = notifs.filter((n) => !n.is_read).length
   const displayName = user?.name || user?.user_metadata?.full_name || (user?.email ? user.email.split('@')[0] : 'Account')
-  const visibleNavItems = NAV_ITEMS.filter((item) => {
-    if (!isAuthenticated || !role || role === 'admin' || role === 'ceo') return true
-    if (item.roles === 'all') return true
-    return item.roles === role
-  })
+  const filterByRole = (items) =>
+    items.filter((item) => {
+      if (!isAuthenticated || !role || role === 'admin' || role === 'ceo') return true
+      if (item.roles === 'all') return true
+      return item.roles === role
+    })
+  const visiblePrimaryNav = filterByRole(PRIMARY_NAV_ITEMS)
+  const visibleSuiteNav = filterByRole(SUITE_NAV_ITEMS)
+  const visibleNavItems = filterByRole(ALL_NAV_ITEMS)
   const dashboardRoute = role === 'recruiter' ? '/recruiter' : '/learner'
 
   return (
@@ -57,21 +99,21 @@ export function AppShell() {
       <GlobalAnimatedBackground />
       {/* Solid opaque top navigation bar */}
       <header className="sticky top-0 z-40 bb-solid-nav">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 md:px-8">
-          <NavLink to="/" className="inline-flex items-center gap-2.5 text-[var(--bb-ink)] no-underline">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 lg:gap-3 px-4 py-3 md:px-8">
+          <NavLink to="/" className="inline-flex shrink-0 items-center gap-2 text-[var(--bb-ink)] no-underline whitespace-nowrap">
             <SplitMark state="verified" size={22} />
-            <span className="font-editorial text-lg font-semibold tracking-tight">Beyond Binary</span>
+            <span className="font-editorial text-base sm:text-lg font-semibold tracking-tight whitespace-nowrap">Beyond Binary</span>
           </NavLink>
 
-          {/* Clean desktop navigation rail without decorative numbering */}
-          <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
-            {visibleNavItems.map((item) => {
+          {/* Clean desktop navigation rail + compact 2.0 Suite menu */}
+          <nav aria-label="Primary" className="hidden lg:flex items-center gap-0.5 xl:gap-1">
+            {visiblePrimaryNav.map((item) => {
               const active = item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  className={`relative inline-flex items-center rounded-[4px] px-3 py-1.5 text-sm font-medium no-underline transition-colors ${
+                  className={`relative inline-flex items-center rounded-[4px] px-2 xl:px-2.5 py-1.5 text-sm font-medium no-underline whitespace-nowrap transition-colors ${
                     active ? 'text-white' : 'text-[var(--bb-ink)] hover:text-[var(--bb-cobalt-text)]'
                   }`}
                 >
@@ -80,10 +122,91 @@ export function AppShell() {
                 </NavLink>
               )
             })}
+            <OriginMenu triggerLabel="2.0 Suite" triggerIcon={GitBranch}>
+              {(close) => (
+                <div className="space-y-1">
+                  <div className="px-2 py-1 bb-label-caps">Beyond Binary 2.0</div>
+                  {visibleSuiteNav.map((item) => {
+                    const Icon = item.icon
+                    const active = location.pathname.startsWith(item.to)
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        onClick={close}
+                        className={`flex items-center gap-2 rounded-[4px] px-2.5 py-2 text-xs no-underline border ${
+                          active
+                            ? 'bg-[var(--bb-surface)] border-[var(--bb-violet)] font-semibold text-[var(--bb-ink)]'
+                            : 'border-transparent text-[var(--bb-ink)] hover:bg-[var(--bb-surface)]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 text-[var(--bb-cobalt-text)]" aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    )
+                  })}
+                </div>
+              )}
+            </OriginMenu>
           </nav>
 
-          {/* Right controls: Theme SquashToggle, Motion OriginMenu, Sign In */}
-          <div className="flex items-center gap-2">
+          {/* Right controls: Offline/Low-Bandwidth, Notifications, Theme, Motion, Sign In */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 relative">
+            {!isOnline && (
+              <span className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--bb-amber)] px-2 py-1 font-data text-[10px] text-[var(--bb-amber-ink)]">
+                <WifiOff className="h-3 w-3" aria-hidden="true" /> Offline ({offlineQueue.length})
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={toggleLowBandwidth}
+              title="Toggle Low-Bandwidth Mode"
+              aria-label="Toggle Low-Bandwidth Mode"
+              aria-pressed={lowBandwidth}
+              className={`hidden md:inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-[11px] font-data whitespace-nowrap cursor-pointer ${
+                lowBandwidth
+                  ? 'border-[var(--bb-lime)] bg-[var(--bb-surface-attention)] text-[var(--bb-lime-ink)]'
+                  : 'border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] text-[var(--bb-ink-muted)]'
+              }`}
+            >
+              <Zap className="h-3 w-3" aria-hidden="true" />
+              <span className="hidden xl:inline">{lowBandwidth ? 'Lite Net' : 'Std Net'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setNotifOpen((o) => !o)}
+              aria-label="Toggle notifications"
+              className="relative inline-flex items-center rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] p-1.5 cursor-pointer"
+            >
+              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-[var(--bb-cobalt)] text-white font-data text-[9px] flex items-center justify-center">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+            {notifOpen && (
+              <div className="absolute right-0 top-10 z-50 w-72 bb-solid-panel p-3 shadow-lg space-y-2">
+                <div className="flex items-center justify-between border-b border-[var(--bb-border)] pb-1">
+                  <span className="bb-label-caps">Notifications</span>
+                  <button type="button" onClick={() => setNotifOpen(false)} className="text-xs cursor-pointer">Close</button>
+                </div>
+                {!activeRecipientId ? (
+                  <p className="text-xs text-[var(--bb-ink-muted)]">Sign in to view account notifications.</p>
+                ) : notifs.length === 0 ? (
+                  <p className="text-xs text-[var(--bb-ink-muted)]">No notifications yet for {activeRecipientId}.</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                    {notifs.slice(0, 6).map((n) => (
+                      <div key={n.notification_id} className="rounded border border-[var(--bb-border)] p-2 text-xs">
+                        <div className="font-semibold">{n.title}</div>
+                        <div className="text-[var(--bb-ink-muted)] mt-0.5">{n.body}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="hidden sm:flex items-center gap-1.5 pr-1">
               {theme === 'dark' ? <Moon className="h-3.5 w-3.5" aria-hidden="true" /> : <Sun className="h-3.5 w-3.5" aria-hidden="true" />}
               <SquashToggle

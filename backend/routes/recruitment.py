@@ -16,6 +16,11 @@ from backend.algorithms.candidate_search import (
     parse_recruiter_query,
 )
 from backend.algorithms.job_matching import compute_job_compatibility
+from backend.middleware.auth import (
+    current_auth_user,
+    enforce_learner_ownership,
+    enforce_recruiter_ownership,
+)
 from backend.models import schema as db
 from backend.services.skill_demand import compute_skill_demand_analytics
 
@@ -37,9 +42,11 @@ def _engine():
     return current_app.extensions["database"]
 
 
-def _validate_learner(raw: Any) -> str:
+def _validate_learner(raw: Any, *, check_owner: bool = True) -> str:
     if not isinstance(raw, str) or not _LEARNER_RE.fullmatch(raw):
         raise BadRequest("Invalid learner_id format.")
+    if check_owner:
+        enforce_learner_ownership(raw)
     return raw
 
 
@@ -49,9 +56,11 @@ def _validate_job(raw: str) -> str:
     return raw
 
 
-def _validate_recruiter(raw: Any) -> str:
+def _validate_recruiter(raw: Any, *, check_owner: bool = True) -> str:
     if not isinstance(raw, str) or not _REC_RE.fullmatch(raw):
         raise BadRequest("Invalid recruiter_id format.")
+    if check_owner:
+        enforce_recruiter_ownership(raw)
     return raw
 
 
@@ -340,6 +349,7 @@ def update_job(job_id: str):
             raise NotFound("Job posting not found.")
         if p["recruiter_id"] != recruiter_id:
             raise Forbidden("Only the owning recruiter may edit this posting.")
+        enforce_recruiter_ownership(p["recruiter_id"], org_id=p["org_id"])
 
         updates: dict[str, Any] = {}
         for k in ("title", "description", "location", "experience_note"):
@@ -367,6 +377,7 @@ def archive_job(job_id: str):
             raise NotFound("Job posting not found.")
         if p["recruiter_id"] != recruiter_id:
             raise Forbidden("Only the owning recruiter may archive this posting.")
+        enforce_recruiter_ownership(p["recruiter_id"], org_id=p["org_id"])
         conn.execute(db.postings.update().where(db.postings.c.id == job_id).values(status="archived"))
         return {"data": {"id": job_id, "status": "archived"}}
 
@@ -383,6 +394,7 @@ def get_job_candidates(job_id: str):
         p = next((x for x in st["postings"] if x["id"] == job_id), None)
         if p is None:
             raise NotFound("Job posting not found.")
+        enforce_recruiter_ownership(p["recruiter_id"], org_id=p["org_id"])
         reqs = st["reqs_by_posting"].get(job_id, [])
 
         candidates = []
@@ -422,6 +434,7 @@ def get_job_candidates(job_id: str):
 
 @recruitment_api.post("/recruiters/search")
 def search_candidates():
+    enforce_recruiter_ownership()
     payload = request.get_json(silent=True) or {}
     skill_ids = payload.get("skill_ids", [])
     blind_review = bool(payload.get("blind_review", False))
@@ -462,6 +475,7 @@ def search_candidates():
 
 @recruitment_api.post("/recruiters/query")
 def query_candidates_nl():
+    enforce_recruiter_ownership()
     payload = request.get_json(silent=True) or {}
     query_id = payload.get("query_id")
     raw_query = payload.get("query", "")
@@ -574,10 +588,12 @@ def update_application(app_id: str):
         if new_status == "withdrawn":
             if payload.get("learner_id") != app_row["learner_id"]:
                 raise Forbidden("Only the applicant learner can withdraw an application.")
+            enforce_learner_ownership(app_row["learner_id"])
         else:
             posting = conn.execute(select(db.postings).where(db.postings.c.id == app_row["posting_id"])).mappings().one()
             if payload.get("recruiter_id") != posting["recruiter_id"]:
                 raise Forbidden("Only the posting's owning recruiter can update application status.")
+            enforce_recruiter_ownership(posting["recruiter_id"], org_id=posting["org_id"])
 
         updates: dict[str, Any] = {"status": new_status}
         if "recruiter_notes" in payload and payload.get("recruiter_id"):
@@ -603,7 +619,11 @@ def recruiter_shortlist(recruiter_id: str):
 
         payload = request.get_json(silent=True) or {}
         posting_id = _validate_job(payload.get("posting_id", ""))
-        learner_id = _validate_learner(payload.get("learner_id"))
+        learner_id = _validate_learner(payload.get("learner_id"), check_owner=False)
+        posting = conn.execute(select(db.postings).where(db.postings.c.id == posting_id)).mappings().one_or_none()
+        if posting is None:
+            raise NotFound("Job posting not found.")
+        enforce_recruiter_ownership(recruiter_id, org_id=posting["org_id"])
         existing = conn.execute(
             select(db.recruiter_shortlists.c.id).where(
                 db.recruiter_shortlists.c.recruiter_id == recruiter_id,

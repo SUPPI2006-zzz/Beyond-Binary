@@ -1,9 +1,10 @@
-"""Safe, lightweight resume document parsing for PDF, DOCX, TXT, and direct text."""
+"""Safe, lightweight resume & certificate document parsing for PDF, DOCX, TXT, images, and text."""
 from __future__ import annotations
 
 import hashlib
 import io
 import os
+import re
 import tempfile
 import unicodedata
 from dataclasses import dataclass
@@ -16,10 +17,28 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from werkzeug.utils import secure_filename
 
-PARSER_VERSION = "bb-parser-v1.0"
+PARSER_VERSION = "bb-parser-v1.1"
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
 MAX_TEXT_CHARS = 200_000
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
+OCR_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+
+_DANGEROUS_SIGNATURES = (
+    b"MZ",        # PE/DOS executable
+    b"\x7fELF",   # ELF binary
+    b"#!/",       # Shell shebang script
+    b"<?php",     # PHP payload
+    b"<script",   # HTML/JS payload
+)
+
+_PROMPT_INJECTION_RE = re.compile(
+    r"(?:ignore\s+(?:all\s+)?previous\s+instructions|system\s+prompt|you\s+are\s+now\s+in\s+developer\s+mode|"
+    r"<\s*script\b|javascript:|eval\s*\()",
+    re.IGNORECASE,
+)
+
+_DATE_RE = re.compile(r"\b(20[0-3]\d[-/](?:0[1-9]|1[0-2])(?:[-/](?:0[1-9]|[12]\d|3[01]))?)\b")
+_CRED_ID_RE = re.compile(r"\b(?:CRED-[A-Za-z0-9_-]{6,}|CERT-[A-Za-z0-9_-]{4,}|[A-Z]{2,8}-\d{4,12})\b")
 
 
 class DocumentValidationError(Exception):
@@ -39,6 +58,7 @@ class ParsedDocument:
     fingerprint: str
     parser_version: str = PARSER_VERSION
     page_count: int | None = None
+    injection_signals: tuple[str, ...] = ()
 
 
 def normalize_text(raw: str) -> str:
@@ -50,9 +70,45 @@ def normalize_text(raw: str) -> str:
     return cleaned.strip()
 
 
+def sanitize_untrusted_text(raw: str) -> tuple[str, list[str]]:
+    """
+    Strip active HTML/script vectors and flag prompt-injection patterns
+    without altering legitimate technical keywords.
+    """
+    flags: list[str] = []
+    cleaned = normalize_text(raw)
+    if _PROMPT_INJECTION_RE.search(cleaned):
+        flags.append("prompt_injection_or_script_pattern_neutralized")
+        cleaned = _PROMPT_INJECTION_RE.sub("[filtered-directive]", cleaned)
+    cleaned = re.sub(r"<[^>]{1,120}>", " ", cleaned)
+    return normalize_text(cleaned), flags
+
+
 def compute_fingerprint(text: str) -> str:
     """Return a deterministic SHA-256 hex digest of normalized resume text."""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _check_not_executable_payload(data: bytes) -> None:
+    stripped = data.lstrip()[:64]
+    low = stripped.lower()
+    for sig in _DANGEROUS_SIGNATURES:
+        if low.startswith(sig.lower()):
+            raise DocumentValidationError(
+                "Uploaded file rejected by content security check.",
+                415,
+                "unsafe_file_signature",
+            )
+
+
+def _has_valid_image_magic(ext: str, data: bytes) -> bool:
+    if ext == ".png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in {".jpg", ".jpeg"}:
+        return data.startswith(b"\xff\xd8\xff")
+    if ext == ".webp":
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return False
 
 
 def parse_direct_text(raw_text: str) -> ParsedDocument:
@@ -65,10 +121,15 @@ def parse_direct_text(raw_text: str) -> ParsedDocument:
             413,
             "text_too_large",
         )
-    text = normalize_text(raw_text)
+    text, flags = sanitize_untrusted_text(raw_text)
     if not text:
         raise DocumentValidationError("Resume text is empty.", 400, "empty_document")
-    return ParsedDocument(text=text, source_type="text", fingerprint=compute_fingerprint(text))
+    return ParsedDocument(
+        text=text,
+        source_type="text",
+        fingerprint=compute_fingerprint(text),
+        injection_signals=tuple(flags),
+    )
 
 
 def _extract_pdf_text(data: bytes) -> tuple[str, int]:
@@ -86,7 +147,7 @@ def _extract_pdf_text(data: bytes) -> tuple[str, int]:
         page_count = len(reader.pages)
         if page_count == 0:
             raise DocumentValidationError("PDF contains no pages.", 400, "empty_document")
-        pages_text = [(page.extract_text() or "") for page in reader.pages]
+        pages_text = [(page.extract_text() or "") for page in reader.pages[:40]]
     except DocumentValidationError:
         raise
     except (PdfReadError, ValueError, KeyError, TypeError, OSError, EOFError) as exc:
@@ -96,7 +157,7 @@ def _extract_pdf_text(data: bytes) -> tuple[str, int]:
     if not combined:
         raise DocumentValidationError(
             "This PDF appears to be a scanned image without selectable text. "
-            "Please upload a text-based PDF, DOCX, TXT, or paste your resume text directly.",
+            "Use OCR extraction or confirm your extracted transcript directly.",
             400,
             "scanned_pdf_no_text",
         )
@@ -165,6 +226,7 @@ def parse_uploaded_file(filename: str, data: bytes) -> ParsedDocument:
 
     if not data:
         raise DocumentValidationError("Uploaded file is empty.", 400, "empty_document")
+    _check_not_executable_payload(data)
 
     if len(data) > MAX_UPLOAD_BYTES:
         raise DocumentValidationError(
@@ -174,10 +236,173 @@ def parse_uploaded_file(filename: str, data: bytes) -> ParsedDocument:
         )
 
     if ext == ".pdf":
-        text, page_count = _extract_pdf_text(data)
-        return ParsedDocument(text=text, source_type="pdf", fingerprint=compute_fingerprint(text), page_count=page_count)
+        raw_text, page_count = _extract_pdf_text(data)
+        text, flags = sanitize_untrusted_text(raw_text)
+        return ParsedDocument(
+            text=text,
+            source_type="pdf",
+            fingerprint=compute_fingerprint(text),
+            page_count=page_count,
+            injection_signals=tuple(flags),
+        )
     if ext == ".docx":
-        text = _extract_docx_text(data)
-        return ParsedDocument(text=text, source_type="docx", fingerprint=compute_fingerprint(text))
-    text = _extract_txt_text(data)
-    return ParsedDocument(text=text, source_type="txt", fingerprint=compute_fingerprint(text))
+        raw_text = _extract_docx_text(data)
+        text, flags = sanitize_untrusted_text(raw_text)
+        return ParsedDocument(
+            text=text,
+            source_type="docx",
+            fingerprint=compute_fingerprint(text),
+            injection_signals=tuple(flags),
+        )
+    raw_text = _extract_txt_text(data)
+    text, flags = sanitize_untrusted_text(raw_text)
+    return ParsedDocument(
+        text=text,
+        source_type="txt",
+        fingerprint=compute_fingerprint(text),
+        injection_signals=tuple(flags),
+    )
+
+
+def get_ocr_capabilities() -> dict[str, object]:
+    """Report real runtime availability of OCR dependencies without fabricating results."""
+    has_pil = False
+    has_tesseract_py = False
+    tesseract_binary = False
+    try:
+        from PIL import Image  # noqa: F401
+        has_pil = True
+    except ImportError:
+        pass
+    try:
+        import pytesseract
+        has_tesseract_py = True
+        try:
+            pytesseract.get_tesseract_version()
+            tesseract_binary = True
+        except Exception:
+            tesseract_binary = False
+    except ImportError:
+        pass
+
+    return {
+        "pillow_available": has_pil,
+        "pytesseract_installed": has_tesseract_py,
+        "tesseract_binary_available": tesseract_binary,
+        "live_ocr_ready": has_pil and has_tesseract_py and tesseract_binary,
+        "fallback_mode_supported": True,
+        "supported_image_extensions": sorted(OCR_IMAGE_EXTENSIONS),
+        "supported_document_extensions": sorted(ALLOWED_EXTENSIONS | OCR_IMAGE_EXTENSIONS),
+    }
+
+
+def parse_ocr_document(
+    filename: str,
+    data: bytes,
+    *,
+    ocr_text_fallback: str | None = None,
+) -> tuple[ParsedDocument, dict[str, object]]:
+    """
+    Extract text from an image or PDF with optional Tesseract OCR and explicit fallback reporting.
+    Never invents text if neither selectable text nor OCR text is available.
+    """
+    safe_name = secure_filename(filename or "")
+    if not safe_name:
+        raise DocumentValidationError("A valid filename is required.", 400, "invalid_filename")
+    ext = Path(safe_name).suffix.lower()
+    if ext not in (ALLOWED_EXTENSIONS | OCR_IMAGE_EXTENSIONS):
+        raise DocumentValidationError(
+            f"Unsupported OCR file type '{ext or 'none'}'.",
+            415,
+            "unsupported_media_type",
+        )
+    if not data:
+        raise DocumentValidationError("Uploaded file is empty.", 400, "empty_document")
+    _check_not_executable_payload(data)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise DocumentValidationError("Uploaded file exceeds the 5 MB maximum size limit.", 413, "payload_too_large")
+
+    caps = get_ocr_capabilities()
+    if ext in ALLOWED_EXTENSIONS:
+        try:
+            doc = parse_uploaded_file(filename, data)
+            return doc, {"ocr_used": False, "ocr_mode": "native_text_extraction", **caps}
+        except DocumentValidationError as exc:
+            if exc.error_code != "scanned_pdf_no_text":
+                raise
+
+    if ext in OCR_IMAGE_EXTENSIONS and not ocr_text_fallback and not _has_valid_image_magic(ext, data):
+        raise DocumentValidationError(
+            f"Invalid or corrupted {ext.lstrip('.').upper()} image file header.",
+            400,
+            "corrupted_image",
+        )
+
+    if ext in OCR_IMAGE_EXTENSIONS and caps["live_ocr_ready"]:
+        try:
+            from PIL import Image
+            import pytesseract
+            img = Image.open(io.BytesIO(data))
+            extracted_raw = pytesseract.image_to_string(img)
+            extracted, flags = sanitize_untrusted_text(extracted_raw)
+            if extracted:
+                return (
+                    ParsedDocument(
+                        text=extracted,
+                        source_type=f"ocr_{ext.lstrip('.')}",
+                        fingerprint=compute_fingerprint(extracted),
+                        injection_signals=tuple(flags),
+                    ),
+                    {"ocr_used": True, "ocr_mode": "live_tesseract_ocr", **caps},
+                )
+        except Exception:
+            pass
+
+    if ocr_text_fallback and normalize_text(ocr_text_fallback):
+        cleaned, flags = sanitize_untrusted_text(ocr_text_fallback)
+        if not cleaned:
+            raise DocumentValidationError("Confirmed transcript is empty.", 400, "empty_document")
+        return (
+            ParsedDocument(
+                text=cleaned,
+                source_type=f"ocr_fallback_{ext.lstrip('.')}",
+                fingerprint=compute_fingerprint(cleaned),
+                injection_signals=tuple(flags),
+            ),
+            {"ocr_used": True, "ocr_mode": "user_confirmed_ocr_transcript", **caps},
+        )
+
+    raise DocumentValidationError(
+        "No selectable text found and Tesseract OCR binary is not available on this host. "
+        "Upload a text-based PDF/DOCX/TXT or confirm the extracted transcript for manual retry.",
+        400,
+        "ocr_unavailable_or_empty",
+    )
+
+
+def extract_certificate_metadata(filename: str, data: bytes, *, transcript_fallback: str | None = None) -> dict[str, object]:
+    """
+    Safely parse an uploaded certificate file (PDF/TXT/image) for issuer, date, and credential hints.
+    Uploading/extracting metadata NEVER verifies a certificate automatically.
+    """
+    doc, ocr_meta = parse_ocr_document(filename, data, ocr_text_fallback=transcript_fallback)
+    dates = _DATE_RE.findall(doc.text)
+    cred_matches = _CRED_ID_RE.findall(doc.text)
+    issuer_hint = None
+    for line in doc.text.split("\n")[:12]:
+        low = line.lower()
+        if any(k in low for k in ("issued by", "issuer", "academy", "institute", "university", "coursera", "aws", "google", "microsoft")):
+            issuer_hint = line[:120]
+            break
+
+    return {
+        "filename": secure_filename(filename or "certificate"),
+        "fingerprint": doc.fingerprint,
+        "source_type": doc.source_type,
+        "ocr_metadata": ocr_meta,
+        "dates_detected": dates[:4],
+        "credential_ids_detected": cred_matches[:4],
+        "issuer_hint": issuer_hint,
+        "text_preview": doc.text[:600],
+        "verified_by_upload": False,
+    }

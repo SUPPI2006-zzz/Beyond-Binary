@@ -34,6 +34,10 @@ export default function LearnerPage() {
 
   const [resumeText, setResumeText] = useState(SAMPLE_RESUME)
   const [resumeFile, setResumeFile] = useState(null)
+  const [ocrCaps, setOcrCaps] = useState(null)
+  const [ocrFallbackText, setOcrFallbackText] = useState('')
+  const [needsOcrRetry, setNeedsOcrRetry] = useState(false)
+  const [manualCorrectionMode, setManualCorrectionMode] = useState(false)
   const [atsResult, setAtsResult] = useState(null)
   const [atsState, setAtsState] = useState('idle')
   const [atsError, setAtsError] = useState(null)
@@ -48,6 +52,9 @@ export default function LearnerPage() {
   useEffect(() => {
     api.roles()
       .then((res) => setRoles(res.data || []))
+      .catch(() => {})
+    api.ocrCapabilities()
+      .then((res) => setOcrCaps(res.data || null))
       .catch(() => {})
   }, [])
 
@@ -124,12 +131,36 @@ export default function LearnerPage() {
     e.preventDefault()
     setAtsState('loading')
     setAtsError(null)
+    setNeedsOcrRetry(false)
     try {
       const res = await api.analyzeResumeText({ learner_id: learnerId, target_role_id: roleId, text: resumeText })
       setAtsResult(res.data)
       setAtsState('success')
-      const skRes = await api.learnerSkills(learnerId)
+      const [skRes, rhRes] = await Promise.all([api.learnerSkills(learnerId), api.learnerResumes(learnerId)])
       setSkillsData(skRes.data)
+      setResumeHistory(rhRes.data || [])
+    } catch (err) {
+      setAtsError(err.message)
+      setAtsState('error')
+    }
+  }
+
+  const handleCorrectStoredResume = async () => {
+    if (!atsResult?.id) return
+    setAtsState('loading')
+    setAtsError(null)
+    try {
+      const res = await api.correctResume(atsResult.id, {
+        learner_id: learnerId,
+        target_role_id: roleId,
+        corrected_text: resumeText,
+      })
+      setAtsResult(res.data)
+      setManualCorrectionMode(false)
+      setAtsState('success')
+      const [skRes, rhRes] = await Promise.all([api.learnerSkills(learnerId), api.learnerResumes(learnerId)])
+      setSkillsData(skRes.data)
+      setResumeHistory(rhRes.data || [])
     } catch (err) {
       setAtsError(err.message)
       setAtsState('error')
@@ -142,6 +173,7 @@ export default function LearnerPage() {
     setResumeFile(file)
     setAtsState('loading')
     setAtsError(null)
+    setNeedsOcrRetry(false)
     try {
       const fd = new FormData()
       fd.append('file', file)
@@ -150,8 +182,37 @@ export default function LearnerPage() {
       const res = await api.analyzeResumeFile(fd)
       setAtsResult(res.data)
       setAtsState('success')
-      const skRes = await api.learnerSkills(learnerId)
+      const [skRes, rhRes] = await Promise.all([api.learnerSkills(learnerId), api.learnerResumes(learnerId)])
       setSkillsData(skRes.data)
+      setResumeHistory(rhRes.data || [])
+    } catch (err) {
+      setAtsError(err.message)
+      setAtsState('error')
+      const reason = err?.payload?.error?.reason
+      if (reason === 'ocr_unavailable_or_empty' || reason === 'scanned_pdf_no_text' || /\.(png|jpe?g|webp|pdf)$/i.test(file.name)) {
+        setNeedsOcrRetry(true)
+      }
+    }
+  }
+
+  const handleOcrRetry = async () => {
+    if (!resumeFile || !ocrFallbackText.trim()) return
+    setAtsState('loading')
+    setAtsError(null)
+    try {
+      const fd = new FormData()
+      fd.append('file', resumeFile)
+      fd.append('learner_id', learnerId)
+      fd.append('target_role_id', roleId)
+      fd.append('ocr_text_fallback', ocrFallbackText)
+      const res = await api.analyzeResumeFile(fd)
+      setAtsResult(res.data)
+      setResumeText(ocrFallbackText)
+      setNeedsOcrRetry(false)
+      setAtsState('success')
+      const [skRes, rhRes] = await Promise.all([api.learnerSkills(learnerId), api.learnerResumes(learnerId)])
+      setSkillsData(skRes.data)
+      setResumeHistory(rhRes.data || [])
     } catch (err) {
       setAtsError(err.message)
       setAtsState('error')
@@ -291,10 +352,17 @@ export default function LearnerPage() {
       {/* Resume Upload & ATS Analysis */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4 border-t border-[var(--bb-border)]">
         <div className="lg:col-span-6 space-y-3">
-          <div className="bb-label-caps">Phase 2 · Resume Intelligence</div>
-          <h2 className="font-editorial text-2xl font-semibold">Resume & ATS Compatibility</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="bb-label-caps">Phase 1 & 2 · Resume Intelligence</div>
+            {ocrCaps && (
+              <span className="font-data text-[10px] px-2 py-0.5 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)]">
+                {ocrCaps.live_ocr_ready ? 'Live Tesseract OCR Ready' : 'OCR Transcript Fallback Mode Ready'}
+              </span>
+            )}
+          </div>
+          <h2 className="font-editorial text-2xl font-semibold">Resume, OCR & ATS Compatibility</h2>
           <p className="text-xs text-[var(--bb-ink-muted)]">
-            Upload PDF/DOCX/TXT (max 5 MB) or paste text directly for low-bandwidth devices. Extracted skills are labeled <span className="font-data">resume_claimed</span>.
+            Upload PDF, DOCX, TXT, or resume images (PNG/JPG/WEBP, max 5 MB) or edit text directly. Extracted skills remain <span className="font-data">self-reported (resume_claimed)</span> until independently verified via assessments or Project Defence.
           </p>
           <form onSubmit={handleAnalyzeText} className="space-y-3">
             <textarea
@@ -310,10 +378,49 @@ export default function LearnerPage() {
               </ProgressButton>
               <label className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-3 py-2 text-xs font-medium cursor-pointer hover:bg-[var(--bb-surface)]">
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{resumeFile ? resumeFile.name : 'Upload PDF / DOCX / TXT'}</span>
-                <input type="file" accept=".pdf,.docx,.txt" onChange={handleFileUpload} className="sr-only" />
+                <span>{resumeFile ? resumeFile.name : 'Upload PDF / DOCX / TXT / Image'}</span>
+                <input type="file" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" onChange={handleFileUpload} className="sr-only" />
               </label>
+              {atsResult?.id && (
+                <button
+                  type="button"
+                  onClick={() => setManualCorrectionMode((v) => !v)}
+                  className="rounded-[4px] border border-[var(--bb-border-strong)] px-2.5 py-2 text-xs font-data cursor-pointer hover:bg-[var(--bb-surface)]"
+                >
+                  {manualCorrectionMode ? 'Cancel Correction' : 'Correct & Retry'}
+                </button>
+              )}
+              <Link to="/journey" className="text-xs font-data text-[var(--bb-cobalt-text)] no-underline hover:underline">
+                Open Claim-to-Evidence Hub →
+              </Link>
             </div>
+            {manualCorrectionMode && atsResult?.id && (
+              <div className="rounded-[4px] border border-[var(--bb-cobalt)] bg-[var(--bb-surface)] p-3 space-y-2 text-xs">
+                <div className="bb-label-caps">Manual Correction for {atsResult.id}</div>
+                <p className="text-[var(--bb-ink-muted)]">Edit the extracted text above to correct skills, education, or project details, then save & re-run extraction.</p>
+                <button type="button" onClick={handleCorrectStoredResume} className="bb-btn-cobalt px-3 py-1.5 text-xs cursor-pointer">
+                  Save Corrected Extraction
+                </button>
+              </div>
+            )}
+            {needsOcrRetry && (
+              <div className="rounded-[4px] border border-[var(--bb-amber)] bg-[var(--bb-surface-attention)] p-3 space-y-2 text-xs">
+                <div className="font-semibold">Scanned PDF / Image OCR Fallback</div>
+                <p className="text-[var(--bb-ink-muted)]">
+                  Live Tesseract binary is unavailable or the file has no selectable text. Paste or confirm your transcript below and retry safely:
+                </p>
+                <textarea
+                  rows={3}
+                  value={ocrFallbackText}
+                  onChange={(e) => setOcrFallbackText(e.target.value)}
+                  placeholder="Confirm extracted text from image/scanned resume..."
+                  className="w-full rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] p-2 font-data text-xs"
+                />
+                <button type="button" onClick={handleOcrRetry} className="bb-btn-cobalt px-3 py-1.5 text-xs cursor-pointer">
+                  Retry OCR with Confirmed Transcript
+                </button>
+              </div>
+            )}
             {atsError && <div role="alert" className="text-xs text-[var(--bb-coral-ink)]">{atsError}</div>}
           </form>
         </div>
@@ -333,9 +440,28 @@ export default function LearnerPage() {
                   </div>
                 ))}
               </div>
-              <div className="text-xs text-[var(--bb-ink-muted)]">
-                <strong>Claimed skills:</strong>{' '}
-                {(atsResult.extracted_skills || []).map((s) => `${s.skill_id} ${s.name}`).join(', ') || 'None detected'}
+              <div className="text-xs space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--bb-ink-muted)]">
+                  <strong>Self-reported claims ({(atsResult.extracted_skills || []).length}):</strong>
+                  <span className="font-data text-[10px]">
+                    Duplicates collapsed: {atsResult.extracted_info?.duplicate_mentions_collapsed_count || 0}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(atsResult.extracted_skills || []).map((s) => (
+                    <span key={s.skill_id} className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-0.5 font-data text-[10px]">
+                      {s.skill_id} {s.name} · {s.match_type} ({Math.round((s.confidence ?? 0.78) * 100)}%)
+                    </span>
+                  ))}
+                </div>
+                {(atsResult.extracted_info?.sections_detected || []).length > 0 && (
+                  <div className="text-[11px] text-[var(--bb-ink-muted)]">
+                    <strong>Structured sections:</strong> {atsResult.extracted_info.sections_detected.join(', ')}
+                    {atsResult.extracted_info?.education?.length ? ` · Edu (${atsResult.extracted_info.education.length})` : ''}
+                    {atsResult.extracted_info?.projects?.length ? ` · Projects (${atsResult.extracted_info.projects.length})` : ''}
+                    {atsResult.extracted_info?.certifications?.length ? ` · Certs (${atsResult.extracted_info.certifications.length})` : ''}
+                  </div>
+                )}
               </div>
             </div>
           ) : (

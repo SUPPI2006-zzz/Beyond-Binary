@@ -1,0 +1,47 @@
+# Beyond Binary 2.0 — Testing & Verification Strategy
+
+## 1. Test Pyramid & Frameworks
+- **Backend Unit & Integration Tests (`pytest`)**: Isolated per-module temporary SQLite databases initialized via `create_app("sqlite:///...")` + `seed()` + `seed_recruitment()`.
+- **Frontend Component & Route Tests (`vitest` + `@testing-library/react` + `jsdom`)**: Verifies rendering, role-guard synchronization, accessibility roles, guardrails, Claim-to-Evidence dashboard, and API interactions with mocked `fetch`.
+- **Static Quality & Build Gates**:
+  - Frontend ESLint (`npm run lint`) — must report **0 errors**.
+  - Production Bundle Build (`npm run build`) — verifies Vite/Rollup tree-shaking, code splitting, and zero broken imports.
+- **End-to-End Smoke & Claim Workflow Tests (`playwright`)**: `frontend/e2e/smoke.spec.mjs` + `frontend/e2e/phase1_claims.spec.mjs` against running local Flask (isolated SQLite copy) + Vite dev server, plus Desktop (`1366x860`, `1280x800`), Tablet (`1024x768`, `768x1024`), and Mobile (`390x844`) responsive audits across 12 routes.
+- **Measured Performance Benchmarks (`backend/scripts/benchmark_v2.py`)**: Real in-process timing (`n=20` iterations, median & p95 ms) — zero fabricated statistics.
+
+---
+
+## 2. Mandatory Invariant & Guardrail Test Matrix
+
+| Invariant / Security Rule | Test File / Target | Verification Assertion |
+|---|---|---|
+| Schema & PS3 Seed Counts (26 checks) | `backend/tests/test_foundation.py` | Table parity + exact organizer counts + FK rollback on bad import. |
+| Resume Claim ≠ Verified Skill + Duplicate Collapse & Manual Retry | `backend/tests/test_resumes.py`, `test_phase1_claims_hardening.py` | Resume/OCR/GitHub/Portfolio/Cert uploads/corrections stay `resume_claimed`/`pending` (never auto-verified). |
+| SSRF, Upload Magic/Executable & Consent Security | `backend/tests/test_phase1_claims_hardening.py` | Private IPs (`127.0.0.1`, `169.254.169.254`), `MZ` payloads, corrupted images, live GitHub fetches without `external_consent_granted`, and prompt-injection patterns rejected/neutralized. |
+| Adaptive Hidden Keys, Variants & Static Multi-Lang Eval | `backend/tests/test_assessments.py`, `test_beyond_binary_v2.py`, `test_phase2_assessments_integrity.py` | `answer_key`, `expected_evidence`, and `rubric` never returned to client; `variant_seed` reproducible; deterministic MCQ/MSQ/numerical grading; host code execution blocked (`arbitrary_execution_blocked: True`); Evidence Receipts verify via SHA-256. |
+| Reviewer Calibration, Discrepancy & Adjudication RBAC | `backend/tests/test_beyond_binary_v2.py`, `test_phase2_assessments_integrity.py` | Non-admin submissions rejected (`403`); discrepancies detected (`spread >= 2`), inter-rater agreement computed, and adjudications persisted cleanly. |
+| Integrity Telemetry Consent & Non-Punitive Rules | `backend/tests/test_beyond_binary_v2.py`, `test_phase2_assessments_integrity.py` | `focus_loss`/`tab_switch` skipped without explicit consent; 90d configurable retention; proficiency scores unaffected. |
+| Ed25519 Signature & Tamper Rejection | `backend/tests/test_credentials.py`, `test_beyond_binary_v2.py` | 1-char payload mutation fails `POST /api/verify` and `POST /api/innovations/portable-bundle/verify`. |
+| Engagement XP Isolation | `backend/tests/test_beyond_binary_v2.py` | Earning XP/streaks/posts yields zero credential eligibility or skill level change. |
+| Placement Consent Guardrail | `backend/tests/test_beyond_binary_v2.py` | Nominating non-consenting student returns `403 Forbidden`; excluded from cohort records. |
+| Production Auth, MFA `aal2`, Cross-Account IDOR & Cross-Org Isolation | `backend/tests/test_auth_admin.py`, `test_onboarding_security.py`, `test_v2_security_rbac.py`, `test_phase1_claims_hardening.py`, `test_phase2_assessments_integrity.py` | Unauthenticated/expired requests blocked (`401`); cross-account learner claims/defences/assessments/schedules/resumes/exports and cross-org recruiter mutations denied (`403`). |
+| Frontend Server-Role Sync, Claim Hub & Assessment/Calibration UI | `frontend/src/test/phase0_security.test.jsx`, `phase1_claims_ui.test.jsx`, `phase2_assessments_ui.test.jsx` | LocalStorage role tampering ignored; Claim Hub Priority Queue, Assessment Accessibility/Playground, and Admin Calibration UI render with zero `act(...)` warnings. |
+
+---
+
+## 3. Verified Results Through Phase 2 (Measured After Final Edits)
+- **Backend (`pytest backend/tests -v -rs`)**: **77 passed, 0 failed, 0 skipped** (`27.71s`), including `test_phase2_assessments_integrity.py` (`4`), `test_phase1_claims_hardening.py` (`5`), `test_v2_security_rbac.py` (`3`), and all 9 existing suites (`65`).
+- **Frontend ESLint (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend Vitest (`npm test`)**: **6 test files passed (6), 18 passed, 0 failed, 0 skipped** (`22.07s`), **0 React `act(...)` warnings** (`foundation` 5, `stage8b` 2, `v2_pages` 5, `phase0_security` 2, `phase1_claims_ui` 2, `phase2_assessments_ui` 2).
+- **Frontend Production Build (`npm run build`)**: **Succeeded** (`22.93s`, 3,325 modules), entry bundle `index` at `108.20 kB` (gzip `32.41 kB`), `AssessmentPage` `28.59 kB`, `AdminPage` `12.44 kB`.
+- **Playwright E2E (`npx playwright test --timeout=60000`)**: **3 passed, 0 failed, 0 skipped** (`21.6s`), covering `smoke.spec.mjs` (`19.6s`), `phase1_claims.spec.mjs` (`10.4s`), and `phase2_assessments.spec.mjs` (`10.7s`).
+- **Responsive Viewport Verification (12 routes across 5 viewports)**: **0 horizontal overflow (`overflowX: 0`)** at desktop (`1366x860`, `1280x800`), tablet (`1024x768`, `768x1024`), and mobile (`390x844`), with `#skill-universe` canvas rendered on all 5 viewports and mobile navigation drawer verified openable at `768px` and `390px`.
+
+---
+
+## 4. CI/CD Gate Policy (`.github/workflows/deploy.yml`)
+Every push and pull request to `main` runs without error-swallowing (`|| echo` removed):
+1. `python -m pytest backend/tests/ -v`
+2. `npm run lint`
+3. `npm test`
+4. `npm run build`

@@ -25,6 +25,7 @@ jobs:
         pip install -r backend/requirements.txt
     
     - name: Verify database schema
+      if: ${{ secrets.DATABASE_URL != '' }}
       env:
         DATABASE_URL: ${{ secrets.DATABASE_URL }}
       run: |
@@ -32,10 +33,9 @@ jobs:
     
     - name: Run backend tests
       env:
-        DATABASE_URL: ${{ secrets.DATABASE_URL }}
         BEYOND_BINARY_ENV: development
       run: |
-        python -m pytest backend/tests/ -v || echo "Tests skipped - setup verification only"
+        python -m pytest backend/tests/ -v
   
   build-frontend:
     runs-on: ubuntu-latest
@@ -54,6 +54,12 @@ jobs:
     - name: Install frontend dependencies
       working-directory: ./frontend
       run: npm ci
+
+    - name: Lint and test frontend
+      working-directory: ./frontend
+      run: |
+        npm run lint
+        npm test
     
     - name: Build frontend
       working-directory: ./frontend

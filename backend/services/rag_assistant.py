@@ -218,6 +218,24 @@ def _build_grounded_fallback(
                 parts.append(f"Sample fictional demo openings include: {jtxt}.")
                 citations.append({"source_id": jobs[0]["job_id"], "title": jobs[0]["title"]})
 
+        if any(k in lowered for k in ("proof", "receipt", "freshness", "stale", "blocker", "evidence", "why", "copilot")):
+            pg_sum = learner_ctx.get("proof_graph_summary") or {}
+            receipts = learner_ctx.get("recent_evidence_receipts") or []
+            fresh_alerts = learner_ctx.get("freshness_alerts") or []
+            blockers = learner_ctx.get("proof_blockers") or []
+            parts.append(
+                f"Proof Graph summary: {pg_sum.get('verified_skills_count', 0)} verified skills, "
+                f"{pg_sum.get('unverified_claims_count', 0)} unverified claims, "
+                f"{len(receipts)} recent Evidence Receipts, overall freshness {pg_sum.get('overall_freshness', 1.0)}."
+            )
+            if blockers:
+                parts.append(f"Top blocker: {blockers[0]['skill_name']} — {blockers[0]['reasons'][0]}.")
+            if fresh_alerts:
+                parts.append(f"Freshness alert: {fresh_alerts[0]['skill_name']} is {fresh_alerts[0]['status']} (targeted re-assessment recommended).")
+            if receipts:
+                citations.append({"source_id": receipts[0]["receipt_id"], "title": f"Evidence Receipt ({receipts[0]['source_type']})"})
+            citations.append({"source_id": "POLICY-INNOVATIONS-2", "title": "Beyond Binary 2.0 Proof Graph & Receipts"})
+
     # Add top retrieved knowledge excerpts
     for ch in retrieved_chunks[:2]:
         parts.append(f"[{ch['source_ref']}] {ch['body'][:240]}")
@@ -283,6 +301,9 @@ def generate_grounded_reply(
         valid_source_ids.add(f"learner:{learner_id}:skills")
         valid_source_ids.add(f"learner:{learner_id}:gaps")
         valid_source_ids.add("POLICY-CREDENTIALS")
+        valid_source_ids.add("POLICY-INNOVATIONS-2")
+        for rc in learner_ctx.get("recent_evidence_receipts", []):
+            valid_source_ids.add(rc["receipt_id"])
         if learner_ctx.get("latest_resume_context"):
             valid_source_ids.add(learner_ctx["latest_resume_context"]["resume_id"])
         if learner_ctx.get("active_roadmap"):

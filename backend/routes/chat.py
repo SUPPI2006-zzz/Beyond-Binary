@@ -11,6 +11,7 @@ from flask import Blueprint, current_app, request
 from sqlalchemy import delete, func, select
 from werkzeug.exceptions import BadRequest, Forbidden, NotFound, Unauthorized
 
+from backend.middleware.auth import enforce_learner_ownership
 from backend.models import schema as db
 from backend.services.rag_assistant import generate_grounded_reply, generation_provider_status
 from backend.services.rag_ingestion import INDEX_VERSION, reindex_knowledge_base
@@ -31,6 +32,7 @@ def _engine():
 def _validate_learner(raw: Any) -> str:
     if not isinstance(raw, str) or not _LEARNER_RE.fullmatch(raw):
         raise BadRequest("Invalid learner_id format.")
+    enforce_learner_ownership(raw)
     return raw
 
 
@@ -69,6 +71,7 @@ def _authorize_chat(conn, session_id: str, learner_id: str | None) -> dict[str, 
         raise NotFound("Chat session not found.")
     if not learner_id or not _LEARNER_RE.fullmatch(learner_id) or row["learner_id"] != learner_id:
         raise Forbidden("Access restricted to the owning synthetic demo learner.")
+    enforce_learner_ownership(row["learner_id"])
     return dict(row)
 
 

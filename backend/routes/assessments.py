@@ -1,6 +1,7 @@
 """REST API endpoints for adaptive multilingual AI skill assessments."""
 from __future__ import annotations
 
+import ast
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -13,17 +14,33 @@ from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
 from backend.algorithms.adaptive_engine import (
     SESSION_MODES,
     aggregate_skill_proficiency,
+    build_assessment_schedule,
     build_challenge_pool,
+    compute_topological_skill_order,
+    generate_question_variant,
     initialize_session_state,
+    search_questions_tfidf,
     select_next_challenge,
     update_adaptation_after_attempt,
 )
+from backend.algorithms.coding_analyzer import (
+    CODING_PROBLEMS,
+    SUPPORTED_CODING_LANGUAGES,
+    analyze_coding_submission,
+)
+from backend.algorithms.proof_freshness import prioritize_freshness_queue
+from backend.middleware.auth import enforce_learner_ownership
 from backend.models import schema as db
+from backend.services.accessibility_engine import (
+    format_accessible_challenge,
+    get_or_default_accessibility_profile,
+)
 from backend.services.ai_evaluator import (
     EVALUATOR_VERSION,
     AnswerEvaluationError,
     get_evaluator,
 )
+from backend.services.evidence_receipts import compute_confidence_interval, issue_evidence_receipt
 from backend.services.integrity import check_sample_similarity, is_session_expired
 from backend.services.rag_context import build_learner_rag_context
 
@@ -33,8 +50,9 @@ _LEARNER_RE = re.compile(r"L[0-9]{3}")
 _ROLE_RE = re.compile(r"J[0-9]{2}")
 _SKILL_RE = re.compile(r"S[0-9]{2}")
 _SESSION_RE = re.compile(r"AS-[0-9a-f]{12}")
-_ALLOWED_LANGUAGES = {"en", "kn"}
+_ALLOWED_LANGUAGES = {"en", "kn", "hi"}
 _SESSION_TTL_HOURS = 2
+_EXTENDED_SESSION_MODES = {**SESSION_MODES, "targeted_reassessment": 3, "role_simulation": 4, "coding_round": 4}
 
 
 def _engine():
@@ -44,6 +62,7 @@ def _engine():
 def _validate_learner_id(raw: Any) -> str:
     if not isinstance(raw, str) or not _LEARNER_RE.fullmatch(raw):
         raise BadRequest("Invalid learner_id format; expected L followed by 3 digits.")
+    enforce_learner_ownership(raw)
     return raw
 
 
@@ -57,7 +76,7 @@ def _validate_language(raw: Any) -> str:
     if raw is None or raw == "":
         return "en"
     if not isinstance(raw, str) or raw not in _ALLOWED_LANGUAGES:
-        raise BadRequest("Unsupported language; allowed values are 'en' or 'kn'.")
+        raise BadRequest("Unsupported language; allowed values are 'en', 'kn', or 'hi'.")
     return raw
 
 
@@ -81,6 +100,7 @@ def _authorize_session(conn, session_id: str, learner_id: str | None) -> dict[st
         raise NotFound("Assessment session not found.")
     if not learner_id or not _LEARNER_RE.fullmatch(learner_id) or row["learner_id"] != learner_id:
         raise Forbidden("Access restricted to the owning synthetic demo learner.")
+    enforce_learner_ownership(row["learner_id"])
     return dict(row)
 
 
@@ -98,24 +118,80 @@ def _load_pool(conn):
             )
         ).mappings()
     ]
-    return build_challenge_pool(items)
+    by_id, by_skill = build_challenge_pool(items)
+
+    # Include active custom challenges authored in Role Challenge Studio
+    studio_rows = conn.execute(
+        select(db.role_challenges).where(db.role_challenges.c.status == "active")
+    ).mappings().all()
+    for sr in studio_rows:
+        item = {
+            "id": sr["id"],
+            "skill_id": sr["skill_id"],
+            "challenge_type": sr["challenge_type"],
+            "difficulty": float(sr["difficulty"]),
+            "difficulty_tier": "beginner" if sr["difficulty"] < -0.5 else ("advanced" if sr["difficulty"] > 0.8 else "intermediate"),
+            "prompt_en": sr["prompt_en"],
+            "prompt_kn": sr["prompt_kn"] or sr["prompt_en"],
+            "expected_evidence": (sr["rubric_json"] or {}).get("expected_evidence", []),
+            "rubric": sr["rubric_json"] or {"0": "Incomplete", "4": "Strong practical response"},
+            "estimated_minutes": 8,
+            "follow_up_ids": [],
+            "source_kind": "role_challenge_studio",
+            "answer_key": None,
+        }
+        by_id[item["id"]] = item
+        by_skill.setdefault(item["skill_id"], []).append(item)
+        by_skill[item["skill_id"]].sort(key=lambda x: (x["difficulty"], 0 if x["source_kind"] == "practical" else 1, x["id"]))
+
+    return by_id, by_skill
 
 
-def _public_challenge(challenge: dict[str, Any], *, ordinal: int, language: str, reason: str) -> dict[str, Any]:
-    """Strip hidden answer keys, expected evidence, and grading rubrics before sending to client."""
-    prompt = challenge["prompt_kn"] if language == "kn" else challenge["prompt_en"]
-    return {
+def _analyze_code_ast_static(text: str, language: str = "python", problem_id: str | None = None) -> dict[str, Any]:
+    """Static multi-language inspection without executing arbitrary untrusted code."""
+    return analyze_coding_submission(text, language=language, problem_id=problem_id)
+
+
+def _public_challenge(
+    challenge: dict[str, Any],
+    *,
+    ordinal: int,
+    language: str,
+    reason: str,
+    role_title: str | None = None,
+    accessibility_profile: dict[str, Any] | None = None,
+    variant_seed: str | None = None,
+) -> dict[str, Any]:
+    """Apply reproducible variant (when seeded) and strip hidden keys before sending to client."""
+    active_ch = generate_question_variant(
+        challenge,
+        variant_seed=variant_seed,
+        role_title=role_title,
+        language=language,
+    ) if variant_seed else challenge
+    prompt = active_ch["prompt_kn"] if language == "kn" else active_ch["prompt_en"]
+    if role_title and language == "en" and not variant_seed:
+        prompt = f"[Role Variant · {role_title}]\n{prompt}"
+    payload = {
         "ordinal": ordinal,
-        "item_id": challenge["id"],
-        "skill_id": challenge["skill_id"],
-        "challenge_type": challenge["challenge_type"],
-        "difficulty": challenge["difficulty"],
-        "difficulty_tier": challenge["difficulty_tier"],
+        "item_id": active_ch["id"],
+        "skill_id": active_ch["skill_id"],
+        "challenge_type": active_ch["challenge_type"],
+        "question_format": active_ch.get("question_format") or active_ch["challenge_type"],
+        "domain": active_ch.get("domain"),
+        "options": active_ch.get("options"),
+        "difficulty": active_ch["difficulty"],
+        "difficulty_tier": active_ch["difficulty_tier"],
         "prompt": prompt,
-        "estimated_minutes": challenge["estimated_minutes"],
+        "estimated_minutes": active_ch["estimated_minutes"],
         "selection_reason": reason,
+        "variant_applied": bool(variant_seed),
+        "variant_seed": variant_seed,
         "static_evaluation_note": "Code answers are evaluated statically; arbitrary code is never executed on the server.",
     }
+    if accessibility_profile:
+        return format_accessible_challenge(payload, accessibility_profile)
+    return payload
 
 
 def _recompute_learner_skill_profile(conn, learner_id: str, skill_id: str) -> dict[str, Any]:
@@ -193,22 +269,25 @@ def start_assessment():
             raise BadRequest("Invalid skill_id format.")
 
     mode = payload.get("mode", "standard")
-    if mode not in SESSION_MODES:
-        raise BadRequest("Invalid mode; expected 'quick', 'standard', or 'deep'.")
-    max_challenges = SESSION_MODES[mode]
+    if mode not in _EXTENDED_SESSION_MODES:
+        raise BadRequest("Invalid mode; expected 'quick', 'standard', 'deep', 'targeted_reassessment', 'role_simulation', or 'coding_round'.")
+    max_challenges = _EXTENDED_SESSION_MODES[mode]
     language = _validate_language(payload.get("language"))
 
     with _engine().begin() as conn:
         learner = _get_mock_learner(conn, learner_id)
+        acc_profile = get_or_default_accessibility_profile(conn, learner_id)
         effective_role = role_id if (role_id is not None or skill_id is None) else None
         if effective_role is None and skill_id is None:
             effective_role = learner.get("target_role")
 
         required_skills: list[str] = []
+        role_title: str | None = None
         if effective_role:
-            role_exists = conn.execute(select(db.roles.c.id).where(db.roles.c.id == effective_role)).scalar_one_or_none()
-            if not role_exists:
+            role_row = conn.execute(select(db.roles.c.id, db.roles.c.title).where(db.roles.c.id == effective_role)).mappings().one_or_none()
+            if not role_row:
                 raise NotFound("Job role not found.")
+            role_title = role_row["title"]
             required_skills = list(
                 conn.scalars(
                     select(db.requirements.c.skill_id)
@@ -242,19 +321,53 @@ def start_assessment():
             ).mappings()
         }
 
+        skills_by_id = {
+            r["id"]: dict(r)
+            for r in conn.execute(select(db.skills.c.id, db.skills.c.name, db.skills.c.category)).mappings()
+        }
+        prereq_edges = [
+            (r["skill_id"], r["requires"])
+            for r in conn.execute(select(db.prereqs.c.skill_id, db.prereqs.c.requires)).mappings()
+        ]
+        prereq_rank = compute_topological_skill_order(skills_by_id, prereq_edges)
+
+        raw_seed = payload.get("variant_seed")
+        variant_seed = str(raw_seed).strip()[:40] if isinstance(raw_seed, str) and raw_seed.strip() else None
+        topic_query = str(payload.get("topic_query") or payload.get("domain") or "").strip()
+
+        by_id, by_skill = _load_pool(conn)
+        preferred_ids: list[str] = []
+        if mode == "role_simulation":
+            domain_q = topic_query or "role_simulation"
+            preferred_ids = [cid for cid, _ in search_questions_tfidf(by_id, domain_q, top_k=6)]
+            if not preferred_ids:
+                preferred_ids = [cid for cid, ch in by_id.items() if ch.get("challenge_type") == "role_simulation"][:6]
+        elif topic_query:
+            preferred_ids = [cid for cid, _ in search_questions_tfidf(by_id, topic_query, top_k=6)]
+
         state = initialize_session_state(
             required_skill_ids=required_skills,
             resume_claimed_ids=resume_claimed,
             existing_evidence=existing_ev,
             target_skill_id=skill_id,
+            prereq_rank=prereq_rank,
+            variant_seed=variant_seed,
+            preferred_challenge_ids=preferred_ids,
         )
-        by_id, by_skill = _load_pool(conn)
+        state["role_title"] = role_title
+        schedule_preview = build_assessment_schedule(
+            state["skill_states"],
+            by_skill,
+            time_budget_minutes=int(payload.get("time_budget_minutes", 25)),
+            prereq_rank=prereq_rank,
+        )
         first_challenge, reason = select_next_challenge(state, by_id, by_skill)
         if first_challenge is None:
             raise BadRequest("No challenges available for selection.")
 
         session_id = f"AS-{uuid.uuid4().hex[:12]}"
-        expires_at = datetime.now(timezone.utc) + timedelta(hours=_SESSION_TTL_HOURS)
+        ttl_hours = _SESSION_TTL_HOURS * float(acc_profile.get("time_multiplier", 1.0))
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=ttl_hours)
 
         conn.execute(
             db.sessions.insert().values(
@@ -295,9 +408,20 @@ def start_assessment():
                 "max_challenges": max_challenges,
                 "target_role_id": effective_role,
                 "target_skill_id": skill_id,
+                "variant_seed": variant_seed,
+                "schedule_preview": schedule_preview,
                 "status": "active",
                 "expires_at": expires_at.isoformat(),
-                "next_challenge": _public_challenge(first_challenge, ordinal=1, language=language, reason=reason),
+                "accessibility_profile": acc_profile,
+                "next_challenge": _public_challenge(
+                    first_challenge,
+                    ordinal=1,
+                    language=language,
+                    reason=reason,
+                    role_title=role_title if mode == "role_simulation" else None,
+                    accessibility_profile=acc_profile,
+                    variant_seed=variant_seed,
+                ),
             }
         }, 201
 
@@ -357,6 +481,10 @@ def get_next_challenge(session_id: str):
             raise Conflict("Assessment session has expired.")
 
         by_id, by_skill = _load_pool(conn)
+        acc_profile = get_or_default_accessibility_profile(conn, row["learner_id"])
+        state = dict(row["state_json"] or {})
+        v_seed = state.get("variant_seed")
+        r_title = state.get("role_title") if row["mode"] == "role_simulation" else None
 
         # Resume existing unassigned/unsubmitted challenge if present
         pending = conn.execute(
@@ -370,7 +498,15 @@ def get_next_challenge(session_id: str):
                 "data": {
                     "session_id": session_id,
                     "complete": False,
-                    "challenge": _public_challenge(ch, ordinal=pending["ordinal"], language=row["language"], reason=pending["selection_reason"]),
+                    "challenge": _public_challenge(
+                        ch,
+                        ordinal=pending["ordinal"],
+                        language=row["language"],
+                        reason=pending["selection_reason"],
+                        role_title=r_title,
+                        accessibility_profile=acc_profile,
+                        variant_seed=v_seed,
+                    ),
                 }
             }
 
@@ -380,7 +516,6 @@ def get_next_challenge(session_id: str):
         if total_assigned >= row["max_challenges"]:
             return {"data": {"session_id": session_id, "complete": True, "challenge": None}}
 
-        state = dict(row["state_json"] or {})
         picked, reason = select_next_challenge(state, by_id, by_skill)
         if picked is None:
             return {"data": {"session_id": session_id, "complete": True, "challenge": None}}
@@ -405,7 +540,15 @@ def get_next_challenge(session_id: str):
             "data": {
                 "session_id": session_id,
                 "complete": False,
-                "challenge": _public_challenge(picked, ordinal=next_ord, language=row["language"], reason=reason),
+                "challenge": _public_challenge(
+                    picked,
+                    ordinal=next_ord,
+                    language=row["language"],
+                    reason=reason,
+                    role_title=r_title,
+                    accessibility_profile=acc_profile,
+                    variant_seed=v_seed,
+                ),
             }
         }
 
@@ -480,17 +623,28 @@ def submit_answer(session_id: str):
             raise Conflict("Duplicate submission for this challenge is not permitted.")
 
         by_id, by_skill = _load_pool(conn)
-        challenge = by_id[item_id]
+        state = dict(row["state_json"] or {})
+        variant_seed = state.get("variant_seed")
+        raw_challenge = by_id[item_id]
+        challenge = generate_question_variant(
+            raw_challenge,
+            variant_seed=variant_seed,
+            role_title=state.get("role_title") if row["mode"] == "role_simulation" else None,
+            language=language,
+        ) if variant_seed else raw_challenge
 
         evaluator = get_evaluator()
         prompt_text = challenge["prompt_kn"] if language == "kn" else challenge["prompt_en"]
+        eval_rubric = dict(challenge.get("rubric") or {})
+        if challenge.get("numerical_tolerance") is not None:
+            eval_rubric["numerical_tolerance"] = challenge["numerical_tolerance"]
         try:
             evaluation = evaluator.evaluate(
                 prompt=prompt_text,
                 answer=response_text,
                 expected_evidence=challenge.get("expected_evidence", []),
                 difficulty=challenge["difficulty"],
-                rubric=challenge.get("rubric", {}),
+                rubric=eval_rubric,
                 language=language,
                 challenge_type=challenge["challenge_type"],
                 answer_key=challenge.get("answer_key"),
@@ -539,8 +693,34 @@ def submit_answer(session_id: str):
                 )
             )
 
-        # Update learner skill profile & create demonstrated evidence + progression
+        # Update learner skill profile & create demonstrated evidence + progression + Evidence Receipt
         skill_profile = _recompute_learner_skill_profile(conn, row["learner_id"], challenge["skill_id"])
+        ast_analysis = _analyze_code_ast_static(response_text)
+        ci = compute_confidence_interval(
+            float(evaluation.get("confidence", 0.6)),
+            evidence_count=skill_profile["evidence_count"],
+        )
+        receipt = issue_evidence_receipt(
+            conn,
+            learner_id=row["learner_id"],
+            skill_id=challenge["skill_id"],
+            source_type="assessment",
+            source_id=attempt_id,
+            prompt_text=prompt_text,
+            response_text=response_text,
+            proficiency_level=skill_profile["estimated_level"],
+            confidence=skill_profile["confidence"],
+            rubric_breakdown={
+                "attempt_score": evaluation["score"],
+                "correctness": evaluation.get("correctness"),
+                "reasoning_quality": evaluation.get("reasoning_quality"),
+                "practical_understanding": evaluation.get("practical_understanding"),
+                "ast_static_analysis": ast_analysis,
+            },
+            evaluator_version=EVALUATOR_VERSION,
+            explanation=skill_profile["explanation"],
+            evidence_count=skill_profile["evidence_count"],
+        )
         evidence_id = f"EV-{uuid.uuid4().hex[:12]}"
         conn.execute(
             db.evidence.insert().values(
@@ -569,6 +749,7 @@ def submit_answer(session_id: str):
         state = dict(row["state_json"] or {})
         state.get("drafts", {}).pop(item_id, None)
         updated_skill_state = update_adaptation_after_attempt(state, challenge=challenge, score=evaluation["score"])
+        acc_profile = get_or_default_accessibility_profile(conn, row["learner_id"])
 
         submitted_count = conn.scalar(
             select(func.count()).select_from(db.attempts).where(db.attempts.c.session_id == session_id)
@@ -608,12 +789,23 @@ def submit_answer(session_id: str):
                     )
                 )
                 conn.execute(db.sessions.update().where(db.sessions.c.id == session_id).values(state_json=state))
-                next_challenge_payload = _public_challenge(picked, ordinal=next_ord, language=language, reason=reason)
+                next_challenge_payload = _public_challenge(
+                    picked,
+                    ordinal=next_ord,
+                    language=language,
+                    reason=reason,
+                    role_title=state.get("role_title") if row["mode"] == "role_simulation" else None,
+                    accessibility_profile=acc_profile,
+                    variant_seed=state.get("variant_seed"),
+                )
 
         return {
             "data": {
                 "attempt_id": attempt_id,
                 "evidence_id": evidence_id,
+                "receipt_id": receipt["receipt_id"],
+                "confidence_interval": ci,
+                "ast_static_analysis": ast_analysis,
                 "evaluation": evaluation,
                 "adaptation": {
                     "skill_id": challenge["skill_id"],
@@ -825,3 +1017,145 @@ def list_learner_assessments(learner_id: str):
             ).mappings()
         ]
         return {"data": rows}
+
+
+@assessments_api.post("/assessments/reassess-stale")
+def start_targeted_reassessment():
+    """Start a targeted 3-item re-assessment focused on the stalest skill from Proof Freshness."""
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner_id(payload.get("learner_id"))
+    language = _validate_language(payload.get("language"))
+    requested_skill = payload.get("skill_id")
+    if requested_skill is not None and not _SKILL_RE.fullmatch(str(requested_skill)):
+        raise BadRequest("Invalid skill_id.")
+
+    with _engine().begin() as conn:
+        _get_mock_learner(conn, learner_id)
+        skill_ev = {
+            r["skill_id"]: dict(r)
+            for r in conn.execute(select(db.learner_skills).where(db.learner_skills.c.learner_id == learner_id)).mappings()
+        }
+        skills_by_id = {
+            r["id"]: dict(r)
+            for r in conn.execute(select(db.skills.c.id, db.skills.c.name, db.skills.c.category)).mappings()
+        }
+        freshness = prioritize_freshness_queue(skill_ev, skills_by_id=skills_by_id)
+        target_skill = requested_skill or (
+            freshness["priority_queue"][0]["skill_id"] if freshness["priority_queue"] else "S01"
+        )
+        acc_profile = get_or_default_accessibility_profile(conn, learner_id)
+        state = initialize_session_state(
+            required_skill_ids=[target_skill],
+            resume_claimed_ids=set(),
+            existing_evidence=skill_ev,
+            target_skill_id=target_skill,
+        )
+        by_id, by_skill = _load_pool(conn)
+        first_challenge, reason = select_next_challenge(state, by_id, by_skill)
+        if first_challenge is None:
+            raise BadRequest("No challenges available for targeted re-assessment.")
+
+        session_id = f"AS-{uuid.uuid4().hex[:12]}"
+        ttl_hours = _SESSION_TTL_HOURS * float(acc_profile.get("time_multiplier", 1.0))
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=ttl_hours)
+
+        conn.execute(
+            db.sessions.insert().values(
+                id=session_id,
+                learner_id=learner_id,
+                language=language,
+                target_role_id=None,
+                target_skill_id=target_skill,
+                mode="targeted_reassessment",
+                max_challenges=3,
+                status="active",
+                expires_at=expires_at,
+                completed_at=None,
+                state_json=state,
+            )
+        )
+        conn.execute(
+            db.assignments.insert().values(
+                id=f"AA-{uuid.uuid4().hex[:12]}",
+                session_id=session_id,
+                ordinal=1,
+                challenge_id=first_challenge["id"],
+                source_kind=first_challenge["source_kind"],
+                skill_id=first_challenge["skill_id"],
+                challenge_type=first_challenge["challenge_type"],
+                difficulty=first_challenge["difficulty"],
+                selection_reason=f"targeted_freshness_reassessment:{reason}",
+                status="assigned",
+            )
+        )
+        return {
+            "data": {
+                "session_id": session_id,
+                "learner_id": learner_id,
+                "target_skill_id": target_skill,
+                "mode": "targeted_reassessment",
+                "max_challenges": 3,
+                "freshness_trigger": freshness["by_skill"].get(target_skill),
+                "next_challenge": _public_challenge(
+                    first_challenge,
+                    ordinal=1,
+                    language=language,
+                    reason=f"targeted_freshness_reassessment:{reason}",
+                    accessibility_profile=acc_profile,
+                ),
+            }
+        }, 201
+
+
+@assessments_api.get("/assessments/coding-problems")
+def list_coding_problems():
+    """Return interactive coding playground problems and honest language execution capabilities."""
+    return {
+        "data": {
+            "languages": SUPPORTED_CODING_LANGUAGES,
+            "problems": list(CODING_PROBLEMS),
+        }
+    }
+
+
+@assessments_api.post("/assessments/coding-analysis")
+def static_coding_analysis():
+    """Run static multi-language inspection on a code snippet without executing arbitrary server code."""
+    payload = request.get_json(silent=True) or {}
+    code = str(payload.get("code", ""))
+    language = str(payload.get("language", "python")).strip().lower()
+    problem_id = payload.get("problem_id")
+    if not code.strip():
+        raise BadRequest("code is required.")
+    return {
+        "data": {
+            "execution_mode": "static_and_simulated_only",
+            "arbitrary_execution_blocked": True,
+            "analysis": analyze_coding_submission(code, language=language, problem_id=problem_id),
+        }
+    }
+
+
+@assessments_api.post("/assessments/schedule-preview")
+def preview_assessment_schedule():
+    """Compute prerequisite-aware topological sort + greedy assessment time-budget schedule."""
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner_id(payload.get("learner_id"))
+    role_id = payload.get("role_id")
+    time_budget = int(payload.get("time_budget_minutes", 25))
+    with _engine().connect() as conn:
+        learner = _get_mock_learner(conn, learner_id)
+        eff_role = role_id or learner.get("target_role")
+        req_skills: list[str] = []
+        if eff_role:
+            req_skills = list(conn.scalars(select(db.requirements.c.skill_id).where(db.requirements.c.role_id == eff_role)))
+        skills_by_id = {
+            r["id"]: dict(r)
+            for r in conn.execute(select(db.skills.c.id, db.skills.c.name, db.skills.c.category)).mappings()
+        }
+        prereq_edges = [(r["skill_id"], r["requires"]) for r in conn.execute(select(db.prereqs.c.skill_id, db.prereqs.c.requires)).mappings()]
+        prereq_rank = compute_topological_skill_order(skills_by_id, prereq_edges)
+        ev = {r["skill_id"]: dict(r) for r in conn.execute(select(db.learner_skills).where(db.learner_skills.c.learner_id == learner_id)).mappings()}
+        state = initialize_session_state(required_skill_ids=req_skills, resume_claimed_ids=set(), existing_evidence=ev, prereq_rank=prereq_rank)
+        _, by_skill = _load_pool(conn)
+        return {"data": build_assessment_schedule(state["skill_states"], by_skill, time_budget_minutes=time_budget, prereq_rank=prereq_rank)}

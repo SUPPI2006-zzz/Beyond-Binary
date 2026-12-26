@@ -144,8 +144,15 @@ class AnswerEvaluationProvider(ABC):
         """Return a validated structured evaluation dictionary."""
 
 
-def _validate_evaluation_payload(raw: dict[str, Any], *, expected_method: str, default_lang: str, answer_text: str = "") -> dict[str, Any]:
-    """Validate all fields and numeric bounds (0..4) before persistence."""
+def _validate_evaluation_payload(
+    raw: dict[str, Any],
+    *,
+    expected_method: str,
+    default_lang: str,
+    answer_text: str = "",
+    rubric_weights: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Validate all fields and numeric bounds (0..4) before persistence, with configurable rubric weights."""
     score = raw.get("score")
     if isinstance(score, bool) or not isinstance(score, (int, float)):
         raise ValueError("Evaluation score must be numeric.")
@@ -158,8 +165,14 @@ def _validate_evaluation_payload(raw: dict[str, Any], *, expected_method: str, d
             return []
         return [str(x)[:200] for x in val[:6]]
 
+    w_cfg = rubric_weights or {"correctness": 0.45, "problem_solving": 0.30, "explanation": 0.25}
+    w_sum = max(0.001, sum(float(w_cfg.get(k, 0.0)) for k in ("correctness", "problem_solving", "explanation")))
+    w_norm = {k: round(float(w_cfg.get(k, 0.0)) / w_sum, 3) for k in ("correctness", "problem_solving", "explanation")}
+
     lang = _normalize_lang(raw.get("feedback_language", default_lang))
+    strengths = _str_list(raw.get("strengths"))
     missing = _str_list(raw.get("missing_understanding"))
+    excerpts = _str_list(raw.get("evidence_excerpts"))
     explanation = str(raw.get("explanation", ""))[:600]
     low_score_reason = str(raw.get("low_score_reason", "")).strip()[:400]
     if int_score <= 2 and not low_score_reason:
@@ -195,14 +208,44 @@ def _validate_evaluation_payload(raw: dict[str, Any], *, expected_method: str, d
         auth_signal = heur["authenticity_signal"]
         auth_reasons = heur["authenticity_reasons"]
 
+    method_str = str(raw.get("evaluation_method", expected_method))
+    if method_str == "deterministic_objective":
+        grading_source = "deterministic_exact"
+    elif method_str.startswith("llm_"):
+        grading_source = "ai_llm_assisted"
+    else:
+        grading_source = "ai_assisted_heuristic"
+
+    base_sub = min(1.0, max(0.0, int_score / 4.0))
+    weighted_rubric = {
+        "weights": w_norm,
+        "components": {
+            "correctness": round(base_sub * w_norm["correctness"] * 100, 1),
+            "problem_solving": round(base_sub * w_norm["problem_solving"] * 100, 1),
+            "explanation": round(base_sub * w_norm["explanation"] * 100, 1),
+        },
+        "overall_score_pct": round(base_sub * 100, 1),
+    }
+    improvements = (
+        [f"Practice and explain: {m}" for m in missing[:3]]
+        if missing
+        else (["Attempt an intermediate/advanced challenge to deepen mastery."] if int_score < 4 else ["Maintain freshness with periodic targeted reassessments."])
+    )
+
     return {
         "score": int_score,
+        "overall_score_pct": weighted_rubric["overall_score_pct"],
+        "weighted_rubric": weighted_rubric,
+        "grading_source": grading_source,
         "correctness": str(raw.get("correctness", "partial"))[:40],
         "reasoning_quality": str(raw.get("reasoning_quality", "moderate"))[:40],
         "practical_understanding": str(raw.get("practical_understanding", "developing"))[:40],
-        "strengths": _str_list(raw.get("strengths")),
+        "strengths": strengths,
+        "supporting_evidence": strengths or excerpts,
         "missing_understanding": missing,
-        "evidence_excerpts": _str_list(raw.get("evidence_excerpts")),
+        "missing_evidence": missing,
+        "evidence_excerpts": excerpts,
+        "improvement_recommendations": improvements,
         "explanation": explanation,
         "low_score_reason": low_score_reason if int_score <= 2 else "",
         "authenticity_signal": auth_signal,
@@ -211,7 +254,7 @@ def _validate_evaluation_payload(raw: dict[str, Any], *, expected_method: str, d
         "authenticity_note": heur["authenticity_note"],
         "suggested_follow_up": str(raw.get("suggested_follow_up", ""))[:200],
         "feedback_language": lang,
-        "evaluation_method": str(raw.get("evaluation_method", expected_method)),
+        "evaluation_method": method_str,
         "confidence": max(0.0, min(1.0, float(raw.get("confidence", 0.6)))),
         "review_status": str(raw.get("review_status", "evaluated")),
         "rubric_version": RUBRIC_VERSION,
@@ -262,25 +305,50 @@ class DeterministicEvaluationProvider(AnswerEvaluationProvider):
 
         lang = _normalize_lang(language)
 
-        # 1. Objective item evaluation
-        if answer_key is not None and challenge_type in {"predict_output", "mcq"}:
-            norm_ans = " ".join(cleaned.lower().split())
-            norm_key = " ".join(str(answer_key).strip().lower().split())
-            is_correct = norm_ans == norm_key or (norm_key in norm_ans.split())
-            score = 4 if is_correct else 0
+        # 1. Objective item evaluation (MCQ, MSQ, Numerical, Output prediction)
+        if answer_key is not None and challenge_type in {"predict_output", "mcq", "msq", "numerical"}:
+            score = 0
+            is_correct = False
+            if challenge_type == "msq":
+                user_set = {x.strip().upper() for x in re.split(r"[,;\s]+", cleaned) if x.strip()}
+                key_set = {x.strip().upper() for x in re.split(r"[,;\s]+", str(answer_key)) if x.strip()}
+                if user_set and user_set == key_set:
+                    score = 4
+                    is_correct = True
+                elif user_set and user_set.issubset(key_set):
+                    score = 2
+            elif challenge_type == "numerical":
+                m_num = re.search(r"-?\d+(?:\.\d+)?", cleaned)
+                try:
+                    tol = float((rubric or {}).get("numerical_tolerance", 0.25))
+                    if m_num and abs(float(m_num.group(0)) - float(str(answer_key).strip())) <= tol:
+                        score = 4
+                        is_correct = True
+                except ValueError:
+                    is_correct = False
+            else:
+                norm_ans = " ".join(cleaned.lower().split())
+                norm_key = " ".join(str(answer_key).strip().lower().split())
+                is_correct = norm_ans == norm_key or (norm_key in norm_ans.split())
+                score = 4 if is_correct else 0
+
             explanation = (
-                ("सटीक अपेक्षित उत्तर मिला।" if lang == "hi" else "ನಿಖರವಾದ ಉತ್ತರವನ್ನು ನೀಡಲಾಗಿದೆ." if lang == "kn" else "Exact expected output/option matched.")
+                ("सटीक अपेक्षित उत्तर मिला।" if lang == "hi" else "ನಿಖರವಾದ ಉತ್ತರವನ್ನು ನೀಡಲಾಗಿದೆ." if lang == "kn" else "Exact expected objective answer matched.")
                 if is_correct
-                else ("दिया गया उत्तर अपेक्षित परिणाम से मेल नहीं खाता।" if lang == "hi" else "ನಿರೀಕ್ಷಿತ ಉತ್ತರದೊಂದಿಗೆ ಹೊಂದಿಕೆಯಾಗಲಿಲ್ಲ." if lang == "kn" else "Submitted answer did not match expected output/option.")
+                else (
+                    "Partial multi-select subset matched."
+                    if score == 2
+                    else ("दिया गया उत्तर अपेक्षित परिणाम से मेल नहीं खाता।" if lang == "hi" else "ನಿರೀಕ್ಷಿತ ಉತ್ತರದೊಂದಿಗೆ ಹೊಂದಿಕೆಯಾಗಲಿಲ್ಲ." if lang == "kn" else "Submitted answer did not match expected objective value.")
+                )
             )
             return _validate_evaluation_payload(
                 {
                     "score": score,
-                    "correctness": "correct" if is_correct else "incorrect",
+                    "correctness": "correct" if is_correct else ("partial" if score == 2 else "incorrect"),
                     "reasoning_quality": "objective_match",
                     "practical_understanding": "verified_item" if is_correct else "needs_review",
-                    "strengths": ["Exact objective match"] if is_correct else [],
-                    "missing_understanding": [] if is_correct else ["Review output tracing or fundamentals"],
+                    "strengths": ["Exact objective match"] if is_correct else (["Partial option selection"] if score == 2 else []),
+                    "missing_understanding": [] if is_correct else ["Review output tracing, multi-select precision, or calculation"],
                     "evidence_excerpts": [cleaned[:80]],
                     "explanation": explanation,
                     "suggested_follow_up": "advance_difficulty" if is_correct else "diagnostic_easier",
@@ -446,7 +514,7 @@ class LLMEvaluationProvider(AnswerEvaluationProvider):
         answer_key: str | None = None,
     ) -> dict[str, Any]:
         # Objective items always use deterministic exact matching
-        if answer_key is not None and challenge_type in {"predict_output", "mcq"}:
+        if answer_key is not None and challenge_type in {"predict_output", "mcq", "msq", "numerical"}:
             return self.fallback.evaluate(
                 prompt=prompt, answer=answer, expected_evidence=expected_evidence,
                 difficulty=difficulty, rubric=rubric, language=language,

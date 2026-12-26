@@ -10,6 +10,7 @@ from flask import Blueprint, Response, current_app, request
 from sqlalchemy import select
 from werkzeug.exceptions import BadRequest, Forbidden, NotFound, Unauthorized
 
+from backend.middleware.auth import enforce_learner_ownership
 from backend.models import schema as db
 from backend.services.credential_eligibility import evaluate_learner_eligibility
 from backend.services.credential_service import (
@@ -58,6 +59,7 @@ def _trusted_keys(conn) -> dict[str, str]:
 def _validate_learner_id(raw: Any) -> str:
     if not isinstance(raw, str) or not _LEARNER_RE.fullmatch(raw):
         raise BadRequest("Invalid learner_id format; expected L followed by 3 digits.")
+    enforce_learner_ownership(raw)
     return raw
 
 
@@ -301,3 +303,59 @@ def revoke_credential(credential_id: str):
                 "revocation_reason": reason,
             }
         }
+
+
+@credentials_api.patch("/credentials/<credential_id>/sharing")
+def update_credential_sharing(credential_id: str):
+    _validate_credential_id(credential_id)
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner_id(payload.get("learner_id"))
+    if "public_share_enabled" not in payload or not isinstance(payload["public_share_enabled"], bool):
+        raise BadRequest("public_share_enabled boolean is required.")
+
+    with _engine().begin() as conn:
+        row = conn.execute(select(db.credentials).where(db.credentials.c.id == credential_id)).mappings().one_or_none()
+        if row is None:
+            raise NotFound("Credential not found.")
+        if row["learner_id"] != learner_id:
+            raise Forbidden("Only the owning learner can toggle credential sharing.")
+        conn.execute(
+            db.credentials.update()
+            .where(db.credentials.c.id == credential_id)
+            .values(public_share_enabled=payload["public_share_enabled"])
+        )
+        return {
+            "data": {
+                "credential_id": credential_id,
+                "learner_id": learner_id,
+                "public_share_enabled": payload["public_share_enabled"],
+            }
+        }
+
+
+@credentials_api.get("/credentials/<credential_id>/history")
+def get_credential_history(credential_id: str):
+    _validate_credential_id(credential_id)
+    with _engine().connect() as conn:
+        row = conn.execute(
+            select(db.credentials, db.verification.c.revoked, db.verification.c.revoked_at, db.verification.c.revocation_reason)
+            .select_from(db.credentials.join(db.verification, db.credentials.c.id == db.verification.c.credential_id))
+            .where(db.credentials.c.id == credential_id)
+        ).mappings().one_or_none()
+        if row is None:
+            raise NotFound("Credential not found.")
+        issued_iso = row["issued_at"].isoformat() if hasattr(row["issued_at"], "isoformat") else str(row["issued_at"])
+        events = [
+            {
+                "event": "credential_issued",
+                "timestamp": issued_iso,
+                "details": f"Signed with {row['public_key_id']} (Level {row['proficiency_level']}).",
+            }
+        ]
+        if row["expires_at"]:
+            exp_iso = row["expires_at"].isoformat() if hasattr(row["expires_at"], "isoformat") else str(row["expires_at"])
+            events.append({"event": "expiry_scheduled", "timestamp": exp_iso, "details": "Scheduled validity boundary."})
+        if row["revoked"]:
+            rev_iso = row["revoked_at"].isoformat() if hasattr(row["revoked_at"], "isoformat") else str(row["revoked_at"])
+            events.append({"event": "credential_revoked", "timestamp": rev_iso, "details": row["revocation_reason"] or "Revoked."})
+        return {"data": {"credential_id": credential_id, "skill_id": row["skill_id"], "events": events}}

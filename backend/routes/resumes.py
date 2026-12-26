@@ -17,12 +17,14 @@ from backend.algorithms.ats_engine import (
     rank_all_roles,
 )
 from backend.algorithms.skill_extractor import ExtractedSkill, ExtractionResult, extract_resume_info
+from backend.middleware.auth import enforce_learner_ownership
 from backend.models import schema as db
 from backend.services.document_parser import (
     MAX_UPLOAD_BYTES,
     DocumentValidationError,
     ParsedDocument,
     parse_direct_text,
+    parse_ocr_document,
     parse_uploaded_file,
 )
 from backend.services.rag_context import build_resume_rag_context
@@ -59,6 +61,7 @@ def _json_error(code: int, message: str):
 def _validate_learner_id(raw: Any) -> str:
     if not isinstance(raw, str) or not _LEARNER_RE.fullmatch(raw):
         raise BadRequest("Invalid learner_id format; expected L followed by 3 digits.")
+    enforce_learner_ownership(raw)
     return raw
 
 
@@ -161,6 +164,7 @@ def _authorize_resume(conn, resume_id: str, learner_id: str | None) -> dict[str,
         raise NotFound("Resume analysis not found.")
     if not learner_id or not _LEARNER_RE.fullmatch(learner_id) or row["learner_id"] != learner_id:
         raise Forbidden("Access restricted to the owning synthetic demo learner.")
+    enforce_learner_ownership(row["learner_id"])
     return dict(row)
 
 
@@ -182,6 +186,16 @@ def _serialize_analysis(conn, row: dict[str, Any], language: str) -> dict[str, A
         ).mappings()
     ]
     created_at = row["created_at"].isoformat() if hasattr(row["created_at"], "isoformat") else str(row["created_at"])
+    confidence_map = {"exact": 0.85, "bilingual": 0.82, "alias": 0.78, "context": 0.65, "manual_correction": 0.8}
+    enriched_skills = [
+        {
+            **s,
+            "confidence": confidence_map.get(s.get("match_type"), 0.75),
+            "self_reported": True,
+            "independently_verified": False,
+        }
+        for s in skills_rows
+    ]
     return {
         "id": row["id"],
         "learner_id": row["learner_id"],
@@ -192,7 +206,7 @@ def _serialize_analysis(conn, row: dict[str, Any], language: str) -> dict[str, A
         "parser_version": row["parser_version"],
         "algorithm_version": row["algorithm_version"],
         "overall_score": row["overall_score"],
-        "extracted_skills": skills_rows,
+        "extracted_skills": enriched_skills,
         "extracted_info": row["extracted_info"],
         "score_breakdown": row["score_breakdown"],
         "recommendations": row["recommendations"],
@@ -366,14 +380,21 @@ def analyze_resume_upload():
     if len(data) > MAX_UPLOAD_BYTES:
         raise RequestEntityTooLarge("Uploaded file exceeds the 5 MB maximum size limit.")
 
+    ocr_text_fallback = request.form.get("ocr_text_fallback")
     try:
-        parsed = parse_uploaded_file(file_storage.filename or "", data)
+        ext = file_storage.filename.rsplit(".", 1)[-1].lower() if "." in (file_storage.filename or "") else ""
+        if ext in {"png", "jpg", "jpeg", "webp"} or ocr_text_fallback:
+            parsed, _ = parse_ocr_document(
+                file_storage.filename or "", data, ocr_text_fallback=ocr_text_fallback
+            )
+        else:
+            parsed = parse_uploaded_file(file_storage.filename or "", data)
     except DocumentValidationError as exc:
         if exc.status_code == 413:
             raise RequestEntityTooLarge(exc.message) from exc
         if exc.status_code == 415:
             raise UnsupportedMediaType(exc.message) from exc
-        return _json_error(exc.status_code, exc.message)
+        return {"error": {"code": exc.status_code, "message": exc.message, "reason": exc.error_code}}, exc.status_code
 
     return _run_and_persist_analysis(parsed, learner_id, target_role_id, language, weights)
 
@@ -549,6 +570,105 @@ def compare_all_roles(resume_id: str):
                 "role_matches": ranked,
             }
         }
+
+
+@resumes_api.patch("/resumes/<resume_id>")
+def correct_resume_analysis(resume_id: str):
+    """Allow the owning learner to manually correct/retry an extracted resume (remains self_reported 'resume_claimed')."""
+    _validate_resume_id(resume_id)
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner_id(payload.get("learner_id"))
+    corrected_text = payload.get("corrected_text")
+    manual_skill_ids = payload.get("manual_skill_ids")
+    target_role_id = _validate_role_id(payload["target_role_id"]) if payload.get("target_role_id") else None
+    language = _validate_language(payload.get("language"))
+
+    with _engine().begin() as conn:
+        row = _authorize_resume(conn, resume_id, learner_id)
+        skills, roles, reqs_by_role, resources_by_skill = _load_catalog(conn)
+        skills_by_id = {s["id"]: s for s in skills}
+        roles_by_id = {r["id"]: r for r in roles}
+        effective_role_id = target_role_id or row.get("target_role_id")
+        if effective_role_id and effective_role_id not in roles_by_id:
+            raise NotFound("Target job role not found.")
+
+        if isinstance(corrected_text, str) and corrected_text.strip():
+            try:
+                parsed = parse_direct_text(corrected_text)
+            except DocumentValidationError as exc:
+                return _json_error(exc.status_code, exc.message)
+            extraction = extract_resume_info(parsed.text, skills)
+            fingerprint = parsed.fingerprint
+            source_type = f"{row['source_type']}_corrected"
+        else:
+            extraction = _reconstruct_extraction(conn, row)
+            fingerprint = row["document_fingerprint"]
+            source_type = row["source_type"]
+
+        # Merge any manually corrected skills strictly as status='resume_claimed' (never verified)
+        if isinstance(manual_skill_ids, list):
+            clean_ids = sorted({str(s).strip() for s in manual_skill_ids if str(s).strip() in skills_by_id})
+            existing_map = {s.skill_id: s for s in extraction.skills}
+            merged: list[ExtractedSkill] = []
+            for sid in clean_ids:
+                if sid in existing_map:
+                    merged.append(existing_map[sid])
+                else:
+                    sk = skills_by_id[sid]
+                    merged.append(
+                        ExtractedSkill(
+                            skill_id=sid,
+                            name=sk["name"],
+                            category=sk["category"],
+                            status="resume_claimed",
+                            match_type="manual_correction",
+                            matched_term=sk["name"],
+                            excerpt="Added/confirmed in learner manual resume correction.",
+                            confidence=0.8,
+                        )
+                    )
+            extraction.skills = merged
+            extraction.skill_ids = set(clean_ids)
+            extraction.structured_info["manual_correction_applied"] = True
+
+        role_eval = None
+        if effective_role_id:
+            role_eval = evaluate_role_compatibility(
+                extraction=extraction,
+                raw_text=corrected_text or "",
+                role=roles_by_id[effective_role_id],
+                required_skills=reqs_by_role.get(effective_role_id, []),
+                language=language if payload.get("language") else row["language"],
+                resources_by_skill=resources_by_skill,
+            )
+
+        conn.execute(delete(db.resume_skills).where(db.resume_skills.c.resume_id == resume_id))
+        for s in extraction.skills:
+            conn.execute(
+                db.resume_skills.insert().values(
+                    id=f"RS-{uuid.uuid4().hex[:12]}",
+                    resume_id=resume_id,
+                    skill_id=s.skill_id,
+                    status="resume_claimed",
+                    match_type=s.match_type,
+                    excerpt=s.excerpt,
+                )
+            )
+        conn.execute(
+            db.resumes.update()
+            .where(db.resumes.c.id == resume_id)
+            .values(
+                document_fingerprint=fingerprint,
+                source_type=source_type,
+                target_role_id=effective_role_id,
+                overall_score=role_eval["overall_score"] if role_eval else row["overall_score"],
+                extracted_info=extraction.structured_info,
+                score_breakdown=role_eval if role_eval else row["score_breakdown"],
+                recommendations=role_eval["recommendations"] if role_eval else row["recommendations"],
+            )
+        )
+        updated = conn.execute(select(db.resumes).where(db.resumes.c.id == resume_id)).mappings().one()
+        return {"data": _serialize_analysis(conn, dict(updated), language if payload.get("language") else row["language"])}
 
 
 @resumes_api.delete("/resumes/<resume_id>")

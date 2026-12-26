@@ -225,6 +225,343 @@ admin_audit_logs = table("admin_audit_logs",
                          field("context_json", JSON))
 
 
+# ── Beyond Binary 2.0 Expansion Tables ─────────────────────────────────────
+
+verification_artifacts = table(
+    "verification_artifacts",
+    ref("learner_id", "learner_profiles"),
+    field("artifact_type"),  # github | portfolio | certificate
+    field("title"),
+    Column("source_url", Text, nullable=True),
+    field("claimed_skills", JSON),
+    field("verification_status"),  # verified | partial | unverified | contested
+    field("verification_mode"),  # live_github_api | offline_manifest_check | ed25519_passport | url_metadata_check
+    field("corroboration_score", Float),
+    field("details", JSON),
+)
+
+project_defences = table(
+    "project_defences",
+    ref("learner_id", "learner_profiles"),
+    Column("artifact_id", String, nullable=True),
+    field("project_title"),
+    field("project_summary"),
+    field("claimed_skills", JSON),
+    field("questions", JSON),
+    field("answers", JSON),
+    field("evaluation", JSON),
+    field("status"),  # in_progress | completed
+    Column("receipt_id", String, nullable=True),
+)
+
+evidence_receipts = table(
+    "evidence_receipts",
+    ref("learner_id", "learner_profiles"),
+    ref("skill_id", "skills", True),
+    field("source_type"),  # assessment | project_defence | interview | github | certificate
+    field("source_id"),
+    field("prompt_hash", String(64)),
+    field("evidence_hash", String(64), index=True),
+    level("proficiency_level"),
+    field("confidence", Float),
+    field("confidence_interval", JSON),
+    field("rubric_breakdown", JSON),
+    field("evaluator_version"),
+    field("explanation"),
+)
+
+interview_sessions = table(
+    "interview_sessions",
+    ref("learner_id", "learner_profiles"),
+    ref("role_id", "job_roles", True),
+    field("language"),
+    field("mode"),  # text | voice_optional | avatar_assisted
+    field("status"),  # active | completed
+    field("evidence_anchors", JSON),
+    field("report_json", JSON),
+    Column("receipt_id", String, nullable=True),
+)
+
+interview_turns = table(
+    "interview_turns",
+    ref("session_id", "interview_sessions"),
+    field("ordinal", Integer),
+    field("speaker"),  # interviewer | candidate
+    ref("skill_id", "skills", True),
+    Column("evidence_ref", String, nullable=True),
+    field("prompt_text"),
+    Column("response_text", Text, nullable=True),
+    Column("rubric_score", Float, nullable=True),
+    field("evaluation_json", JSON),
+)
+
+integrity_events = table(
+    "integrity_events",
+    ref("session_id", "assessment_sessions"),
+    ref("learner_id", "learner_profiles"),
+    field("event_type"),
+    field("consent_granted", Boolean),
+    field("details", JSON),
+)
+
+identity_verifications = table(
+    "identity_verifications",
+    ref("learner_id", "learner_profiles"),
+    field("consent_granted", Boolean),
+    field("verification_method"),
+    field("status"),  # verified | pending | revoked
+    field("metadata_json", JSON),
+    UniqueConstraint("learner_id"),
+)
+
+integrity_appeals = table(
+    "integrity_appeals",
+    ref("flag_id", "integrity_flags"),
+    ref("learner_id", "learner_profiles"),
+    field("reason"),
+    field("supporting_evidence", JSON),
+    field("status"),  # pending_review | upheld_cleared | confirmed_flag | more_evidence_requested
+    Column("reviewer_id", String, nullable=True),
+    Column("resolution_note", Text, nullable=True),
+    Column("resolved_at", DateTime(timezone=True), nullable=True),
+)
+
+learning_modules = table(
+    "learning_modules",
+    field("track_id"),
+    ref("skill_id", "skills"),
+    field("title"),
+    field("module_type"),  # lesson | virtual_lab | coding_playground | weekly_checkpoint
+    field("language"),
+    field("content_json", JSON),
+    field("estimated_minutes", Integer),
+)
+
+learner_module_progress = table(
+    "learner_module_progress",
+    ref("learner_id", "learner_profiles"),
+    ref("module_id", "learning_modules"),
+    field("status"),  # not_started | in_progress | completed
+    field("submission_json", JSON),
+    Column("score", Float, nullable=True),
+    Column("completed_at", DateTime(timezone=True), nullable=True),
+    UniqueConstraint("learner_id", "module_id"),
+)
+
+learner_engagement = table(
+    "learner_engagement",
+    ref("learner_id", "learner_profiles"),
+    field("xp", Integer),
+    field("current_streak_days", Integer),
+    field("longest_streak_days", Integer),
+    field("league"),  # bronze | silver | gold | platinum
+    Column("last_active_date", String, nullable=True),
+    field("opt_in_leaderboard", Boolean),
+    UniqueConstraint("learner_id"),
+)
+
+community_posts = table(
+    "community_posts",
+    ref("learner_id", "learner_profiles"),
+    field("post_type"),  # proof_share | project_showcase | study_note
+    field("title"),
+    field("body"),
+    Column("linked_credential_id", String, nullable=True),
+    Column("linked_receipt_id", String, nullable=True),
+    field("opt_in_public", Boolean),
+    field("cheers_count", Integer),
+)
+
+talent_pools = table(
+    "talent_pools",
+    ref("recruiter_id", "recruiter_profiles"),
+    field("name"),
+    field("description"),
+    field("criteria_json", JSON),
+)
+
+talent_pool_members = table(
+    "talent_pool_members",
+    ref("pool_id", "talent_pools"),
+    ref("learner_id", "learner_profiles"),
+    field("added_by"),
+    Column("notes", Text, nullable=True),
+    UniqueConstraint("pool_id", "learner_id"),
+)
+
+saved_searches = table(
+    "saved_searches",
+    ref("recruiter_id", "recruiter_profiles"),
+    field("name"),
+    field("raw_query"),
+    field("filters_json", JSON),
+)
+
+pipeline_stages = table(
+    "pipeline_stages",
+    ref("application_id", "job_applications"),
+    field("stage"),  # applied | screening | technical_round | interview | offer | hired | rejected
+    field("updated_by"),
+    field("collaboration_notes", JSON),
+    field("updated_at", DateTime(timezone=True)),
+    UniqueConstraint("application_id"),
+)
+
+interview_scorecards = table(
+    "interview_scorecards",
+    ref("application_id", "job_applications"),
+    field("reviewer_id"),
+    field("rubric_scores", JSON),
+    field("overall_recommendation"),
+    field("evidence_reasons", JSON),
+    Column("human_override_note", Text, nullable=True),
+)
+
+interview_schedules = table(
+    "interview_schedules",
+    ref("application_id", "job_applications"),
+    ref("recruiter_id", "recruiter_profiles"),
+    ref("learner_id", "learner_profiles"),
+    field("scheduled_for"),
+    field("duration_minutes", Integer),
+    field("format"),
+    field("status"),  # proposed | confirmed | completed | cancelled
+    Column("meeting_note", Text, nullable=True),
+)
+
+recruitment_messages = table(
+    "recruitment_messages",
+    ref("application_id", "job_applications"),
+    field("sender_role"),  # recruiter | learner
+    field("sender_id"),
+    field("body"),
+)
+
+job_offers = table(
+    "job_offers",
+    ref("application_id", "job_applications"),
+    ref("recruiter_id", "recruiter_profiles"),
+    ref("learner_id", "learner_profiles"),
+    field("salary_offered", Integer),
+    field("currency"),
+    field("start_date"),
+    field("terms_json", JSON),
+    field("status"),  # extended | accepted | declined | withdrawn
+    UniqueConstraint("application_id"),
+)
+
+rejection_feedback = table(
+    "rejection_feedback",
+    ref("application_id", "job_applications"),
+    ref("recruiter_id", "recruiter_profiles"),
+    ref("learner_id", "learner_profiles"),
+    field("summary"),
+    field("missing_skills", JSON),
+    field("recommended_actions", JSON),
+    UniqueConstraint("application_id"),
+)
+
+placement_officers = table(
+    "placement_officers",
+    ref("user_id", "users", True),
+    field("institution_name"),
+    field("display_name"),
+    field("department"),
+    field("is_mock", Boolean),
+)
+
+placement_consents = table(
+    "placement_consents",
+    ref("learner_id", "learner_profiles"),
+    field("institution_name"),
+    field("consent_granted", Boolean),
+    field("share_resumes", Boolean),
+    field("share_readiness", Boolean),
+    field("updated_at", DateTime(timezone=True)),
+    UniqueConstraint("learner_id"),
+)
+
+campus_drives = table(
+    "campus_drives",
+    ref("officer_id", "placement_officers"),
+    field("organization_name"),
+    ref("role_id", "job_roles"),
+    field("title"),
+    field("drive_date"),
+    field("min_readiness", Float),
+    field("status"),
+    field("details_json", JSON),
+)
+
+drive_nominations = table(
+    "drive_nominations",
+    ref("drive_id", "campus_drives"),
+    ref("learner_id", "learner_profiles"),
+    ref("officer_id", "placement_officers"),
+    field("readiness_score", Float),
+    field("justification"),
+    field("status"),
+    UniqueConstraint("drive_id", "learner_id"),
+)
+
+notifications = table(
+    "notifications",
+    field("recipient_id", index=True),
+    field("recipient_role"),
+    field("kind"),
+    field("title"),
+    field("body"),
+    Column("link_path", String, nullable=True),
+    field("is_read", Boolean),
+)
+
+privacy_requests = table(
+    "privacy_requests",
+    ref("learner_id", "learner_profiles"),
+    field("request_type"),  # export | deletion
+    field("status"),
+    field("details_json", JSON),
+)
+
+role_challenges = table(
+    "role_challenges",
+    ref("recruiter_id", "recruiter_profiles"),
+    ref("role_id", "job_roles", True),
+    ref("skill_id", "skills"),
+    field("title"),
+    field("challenge_type"),
+    field("difficulty", Float),
+    field("prompt_en"),
+    Column("prompt_kn", Text, nullable=True),
+    field("rubric_json", JSON),
+    field("fairness_checked", Boolean),
+    field("status"),  # active | archived
+)
+
+reviewer_calibrations = table(
+    "reviewer_calibrations",
+    field("reviewer_id", index=True),
+    ref("probe_id", "fairness_probes"),
+    field("reviewer_score", Integer),
+    field("anchor_score", Integer),
+    field("deviation", Float),
+    Column("notes", Text, nullable=True),
+)
+
+accessibility_profiles = table(
+    "accessibility_profiles",
+    ref("learner_id", "learner_profiles"),
+    field("time_multiplier", Float),
+    field("dyslexia_font", Boolean),
+    field("high_contrast", Boolean),
+    field("screen_reader_mode", Boolean),
+    field("text_first_no_audio", Boolean),
+    field("reduced_cognitive_load", Boolean),
+    field("preferred_language"),
+    UniqueConstraint("learner_id"),
+)
+
+
 def connect(url):
     kwargs = {"hide_parameters": True}
     if url.startswith("postgresql"):
