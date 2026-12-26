@@ -1,7 +1,7 @@
 # Beyond Binary 2.0 — Feature Gap Analysis & Codebase Audit
 
-**Audit Date**: 2026-12-26 (Updated after Phase 4 Beyond Binary Original Innovations)  
-**Repository Baseline**: `e:\PROJECTS\HACKATHONS\IIIT HACKATHON` (80 SQLAlchemy tables in `backend/models/schema.py`, 17 Flask blueprints, 17 React page components, 90 passing backend pytest tests, 24 passing Vitest frontend tests across 8 files, 5 passing Playwright E2E tests).
+**Audit Date**: 2026-12-26 (Updated after Phase 5 Advanced Recruitment & Placement Ecosystem)  
+**Repository Baseline**: `e:\PROJECTS\HACKATHONS\IIIT HACKATHON` (80 SQLAlchemy tables in `backend/models/schema.py`, 17 Flask blueprints, 17 React page components, 94 passing backend pytest tests, 27 passing Vitest frontend tests across 9 files, 6 passing Playwright E2E tests).
 
 > **Classification Legend**
 > - **Fully implemented**: End-to-end persistence, backend API, permission/validation checks, UI, and passing automated tests exist in-process.
@@ -54,8 +54,8 @@
 | **4. Integrity, Identity & Appeals** | Consent-based integrity (`focus_loss`, `tab_switch`, `retention_days`), human review & appeals | **Fully implemented (Phase 2)** / **Requires external integration** (SSO/Gov ID) | Opt-in consent hook in `AssessmentPage.jsx`, non-punitive guarantee, appeals tracking; institutional SSO / Gov ID remains an external/simulated integration. |
 | **5. Unified Learner Journey** | Priority Queue next-actions, all 13 `LEARNING_PATHS` (`PATH-01`..`PATH-13`), 9+ domain Virtual Labs, Adaptive Weekly Planner, spaced revision & checkpoints | **Fully implemented (Phase 3)** | `learning_catalog.py`, `journey.py`, `JourneyHubPage.jsx`: 30 distinct Beginner/Intermediate/Advanced modules, static AST/SQL & simulated domain labs (no host execution), draft/reset/retry, TF-IDF search, min-heap + greedy planner, and Binary AI companion expansion (`rag_assistant.py`). |
 | **6. Digital Skill Passports** | Signed credential history, expiry, revocation, QR, selective public sharing & Portable Proof Bundle 2.0 | **Fully implemented (Phase 4)** | Integrated with `PassportPage.jsx` selective JSON & printable HTML dossier export. |
-| **7. Advanced Recruitment** | Blind ranking, NL query, pools, pipelines, scorecards, offers, rejection feedback | **Fully implemented** (Backend RBAC + Recruiter UI) / **Partially implemented** (Learner Inbox & extended forms) | Scheduled for Phase 5. |
-| **8. Placement Officer Dashboard** | Consent-gated cohort records, readiness analytics, heatmap, drives, nominations | **Fully implemented** (RBAC + Consent Guard) / **Partially implemented** (CSV Export) | Scheduled for Phase 5. |
+| **7. Advanced Recruitment** | Control Centre KPIs, Blind Ranking, Kanban/Table Pipeline, Conflict-Checked Scheduling + `.ics`, Scorecards, Offers, Learner Inbox & Private Notes Isolation | **Fully implemented (Phase 5)** | `recruitment.py`, `recruitment_pro.py`, `RecruiterPage.jsx`, `LearnerPage.jsx`. |
+| **8. Placement Officer Dashboard** | Institution-isolated cohort records, Dept/Readiness filters, Skill Heatmap, Campus Drives, Nominations & Consent-Gated CSV Export | **Fully implemented (Phase 5)** | `placement.py`, `PlacementPage.jsx`; non-consenting students excluded (`403` on unauthorized nomination/institution). |
 | **9. Engagement Features** | Opt-in posts, streaks, XP, leagues, badges, weekly challenges & social opt-out toggle (strictly isolated from evidence) | **Fully implemented (Phase 3)** | `GET/PUT /api/engagement/<id>/preferences` disables leaderboard/public feed cleanly; XP/badges never alter skills or hiring. |
 | **10. PWA, Mobile & Offline** | Manifest, Service Worker, Low-Bandwidth mode, queued drafts | **Partially implemented** (Auto-sync on reconnect) / **Requires external integration** (Android TWA `.aab`) | Scheduled for Phase 6. |
 | **11. Admin, Privacy, Notifications, Monitoring & CI/CD** | Audit logs, MFA `aal2`, owner-scoped notifications/privacy export, hardened CI | **Fully implemented** | Hardened in Phase 0. |

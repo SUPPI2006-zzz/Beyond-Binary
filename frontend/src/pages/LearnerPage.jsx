@@ -44,6 +44,8 @@ export default function LearnerPage() {
 
   const [jobMatches, setJobMatches] = useState([])
   const [applications, setApplications] = useState([])
+  const [inbox, setInbox] = useState(null)
+  const [inboxMsgMap, setInboxMsgMap] = useState({})
   const [resumeHistory, setResumeHistory] = useState([])
   const [sharingMsg, setSharingMsg] = useState(null)
   const [discoverable, setDiscoverable] = useState(true)
@@ -68,14 +70,16 @@ export default function LearnerPage() {
       api.learnerJobMatches(learnerId),
       api.learnerApplications(learnerId),
       api.learnerResumes(learnerId),
+      api.learnerRecruitmentInbox(learnerId).catch(() => ({ data: null })),
     ])
-      .then(([skRes, gapRes, jmRes, appRes, rhRes]) => {
+      .then(([skRes, gapRes, jmRes, appRes, rhRes, ibRes]) => {
         if (!active) return
         setSkillsData(skRes.data)
         setGapData(gapRes.data)
         setJobMatches(jmRes.data?.job_matches || [])
         setApplications(appRes.data || [])
         setResumeHistory(rhRes.data || [])
+        setInbox(ibRes?.data || null)
       })
       .catch((err) => {
         if (active) setError(err.message)
@@ -86,11 +90,19 @@ export default function LearnerPage() {
     return () => { active = false }
   }, [learnerId, roleId])
 
+  const refreshInbox = async () => {
+    const [appRes, ibRes] = await Promise.all([
+      api.learnerApplications(learnerId),
+      api.learnerRecruitmentInbox(learnerId).catch(() => ({ data: null })),
+    ])
+    setApplications(appRes.data || [])
+    setInbox(ibRes?.data || null)
+  }
+
   const handleApplyJob = async (jobId) => {
     try {
       await api.applyJob(jobId, { learner_id: learnerId, cover_note: 'Applied via Learner Dossier' })
-      const appRes = await api.learnerApplications(learnerId)
-      setApplications(appRes.data || [])
+      await refreshInbox()
     } catch (err) {
       setError(err.message)
     }
@@ -99,8 +111,37 @@ export default function LearnerPage() {
   const handleWithdrawApp = async (appId) => {
     try {
       await api.updateApplication(appId, { learner_id: learnerId, status: 'withdrawn' })
-      const appRes = await api.learnerApplications(learnerId)
-      setApplications(appRes.data || [])
+      await refreshInbox()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  const handleConfirmSchedule = async (schedId) => {
+    try {
+      await api.updateSchedule(schedId, { status: 'confirmed' })
+      await refreshInbox()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  const handleRespondOffer = async (offerId, nextStatus) => {
+    try {
+      await api.respondOffer(offerId, { learner_id: learnerId, status: nextStatus })
+      await refreshInbox()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  const handleReplyMessage = async (appId) => {
+    const body = (inboxMsgMap[appId] || '').trim()
+    if (!body) return
+    try {
+      await api.sendAppMessage(appId, { sender_role: 'learner', sender_id: learnerId, body })
+      setInboxMsgMap((p) => ({ ...p, [appId]: '' }))
+      await refreshInbox()
     } catch (err) {
       setError(err.message)
     }
@@ -530,6 +571,101 @@ export default function LearnerPage() {
             )
           })}
         </div>
+      </section>
+
+      {/* Phase 5: Learner Recruitment Inbox (Timeline, Schedules, Messages, Offers, Rejection Feedback) */}
+      <section className="space-y-4 border-t border-[var(--bb-border)] pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-editorial text-2xl font-semibold">Learner Recruitment Inbox</h2>
+          {inbox && (
+            <div className="font-data text-xs text-[var(--bb-ink-muted)]">
+              Applications: {inbox.applications_count} · Pending Offers: {inbox.pending_offers_count} · Upcoming Interviews: {inbox.upcoming_interviews_count}
+            </div>
+          )}
+        </div>
+        {(inbox?.applications || []).length === 0 ? (
+          <p className="text-xs text-[var(--bb-ink-muted)]">No active application threads yet. Apply to a demo role above to track interviews, messages, and offers.</p>
+        ) : (
+          <div className="space-y-3">
+            {inbox.applications.map((item) => (
+              <div key={item.application_id} className="bb-dossier-card p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <div>
+                    <div className="font-semibold text-sm">{item.title} <span className="font-data text-xs text-[var(--bb-ink-subtle)]">({item.application_id})</span></div>
+                    <div className="font-data text-[11px] text-[var(--bb-ink-muted)]">{item.location} · {item.work_mode} · Stage: <strong>{item.pipeline_stage}</strong></div>
+                  </div>
+                  {item.status !== 'withdrawn' && (
+                    <button type="button" onClick={() => handleWithdrawApp(item.application_id)} className="bb-btn-titanium px-2.5 py-1 text-xs cursor-pointer">
+                      Withdraw Application
+                    </button>
+                  )}
+                </div>
+
+                {item.schedules?.length > 0 && (
+                  <div className="rounded border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] p-2.5 space-y-1">
+                    <div className="bb-label-caps">Scheduled Interviews</div>
+                    {item.schedules.map((s) => (
+                      <div key={s.schedule_id} className="flex flex-wrap justify-between items-center gap-2 font-data text-[11px]">
+                        <span>{s.scheduled_for} ({s.duration_minutes}m · {s.format}) — <strong>{s.status}</strong></span>
+                        <div className="flex gap-2">
+                          {s.status === 'proposed' && (
+                            <button type="button" onClick={() => handleConfirmSchedule(s.schedule_id)} className="bb-btn-cobalt px-2 py-0.5 text-[11px] cursor-pointer">
+                              Confirm
+                            </button>
+                          )}
+                          <a href={`/api/schedules/${s.schedule_id}/ics`} className="underline text-[var(--bb-cobalt-text)]">
+                            Download .ics
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {item.offer && (
+                  <div className="rounded border border-[var(--bb-lime)] bg-[var(--bb-surface-attention)] p-2.5 flex flex-wrap justify-between items-center gap-2">
+                    <div className="font-data">
+                      <strong>Demo Offer ({item.offer.status}):</strong> {item.offer.salary_offered} {item.offer.currency} · Start: {item.offer.start_date}
+                    </div>
+                    {item.offer.status === 'extended' && (
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => handleRespondOffer(item.offer.offer_id, 'accepted')} className="bb-btn-cobalt px-2.5 py-1 text-xs cursor-pointer">Accept Offer</button>
+                        <button type="button" onClick={() => handleRespondOffer(item.offer.offer_id, 'declined')} className="bb-btn-titanium px-2.5 py-1 text-xs cursor-pointer">Decline</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {item.rejection_feedback && (
+                  <div className="rounded border border-[var(--bb-amber)] p-2.5 space-y-1">
+                    <div className="font-semibold">Constructive Rejection Feedback</div>
+                    <p className="text-[var(--bb-ink-muted)]">{item.rejection_feedback.summary}</p>
+                    <Link to="/roadmap" className="text-[var(--bb-cobalt-text)] underline">Open Personalized Roadmap →</Link>
+                  </div>
+                )}
+
+                <div className="space-y-1.5 border-t border-[var(--bb-border)] pt-2">
+                  {(item.messages || []).map((m) => (
+                    <div key={m.message_id} className="font-data text-[11px]">
+                      <strong>{m.sender_role}:</strong> {m.body}
+                    </div>
+                  ))}
+                  <div className="flex gap-2">
+                    <input
+                      value={inboxMsgMap[item.application_id] || ''}
+                      onChange={(e) => setInboxMsgMap((p) => ({ ...p, [item.application_id]: e.target.value }))}
+                      placeholder="Reply to recruiter..."
+                      className="flex-1 rounded border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] px-2 py-1 text-xs"
+                    />
+                    <button type="button" onClick={() => handleReplyMessage(item.application_id)} className="bb-btn-titanium px-2.5 py-1 text-xs cursor-pointer">
+                      Send Reply
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   )

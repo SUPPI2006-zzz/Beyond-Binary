@@ -1,6 +1,6 @@
 # Beyond Binary 2.0 — Task Checklist
 
-> **Execution Rule**: Phases 0, 1, 2, 3, and 4 are complete and verified. Phases 5–8 remain pending explicit user approval.
+> **Execution Rule**: Phases 0, 1, 2, 3, 4, and 5 are complete and verified. Phases 6–8 remain pending explicit user approval.
 
 ## Phase 0: Critical Security Remediation & Bug Fixes (Pre-Feature Gate) — COMPLETE
 - [x] **SEC-01**: Enforced `g.auth_user`, fail-closed auth gate, explicit public endpoints, and owner/org/role checks in `backend/app.py` and `backend/middleware/auth.py`.
@@ -54,10 +54,11 @@
 - [x] **Portable Proof Bundle 2.0 & Skill Passport (`portable_bundle.py`, `PassportPage.jsx`)**: Added selective credential/receipt inclusion, bundle preview, canonical number-normalized SHA-256 manifest verification, standalone printable HTML dossier export, and offline revocation caveat.
 - [x] **Phase 4 Tests & Verification**: Added `backend/tests/test_phase4_innovations.py` (`7` tests), `frontend/src/test/phase4_innovations_ui.test.jsx` (`3` tests), and `frontend/e2e/phase4_innovations.spec.mjs`; verified `pytest` (`90 passed`), `eslint` (`0` errors, `0` warnings), `vitest` (`24 passed` across `8` files), `vite build`, Playwright (`5 passed`), and 5-viewport `0` overflow (`1366px`–`390px`).
 
-## Phase 5: Advanced Recruitment & Placement Officer Parity (Pending Approval)
-- [ ] Add Learner Recruitment Inbox (offers accept/decline, schedules, messages, rejection feedback) in `frontend/src/pages/LearnerPage.jsx`.
-- [ ] Upgrade `frontend/src/pages/RecruiterPage.jsx` with structured scorecard, schedule, and offer creation forms.
-- [ ] Add nomination status updates and CSV cohort export to `backend/routes/placement.py` & `frontend/src/pages/PlacementPage.jsx`.
+## Phase 5: Advanced Recruitment & Placement Ecosystem — COMPLETE
+- [x] **Recruiter Control Centre, Blind Mode & Audited Override (`recruitment.py`, `RecruiterPage.jsx`)**: Real persisted KPIs (`active_jobs_count`, `applications_total`, `shortlisted_count`, `upcoming_schedules_count`, `pending_offers_count`, `conversion_rates`), API-level blind identity masking (`CAND-Lxxx`), and `POST /api/applications/<id>/ranking-override` with mandatory rationale logged to `admin_audit_logs`.
+- [x] **Kanban/Table Pipeline, Scheduling Conflicts, Offers, Private Notes & Learner Inbox (`recruitment_pro.py`, `RecruiterPage.jsx`, `LearnerPage.jsx`)**: Expanded 12-stage pipeline + bulk actions (`POST .../pipeline/bulk`), 409 scheduling conflict detection + `.ics` calendar export, strict private-notes isolation (`collaboration_notes`/`scorecards` hidden from learners), demo offer lifecycle (`draft`/`extended`/`accepted`/`declined`/`withdrawn`), message abuse reporting, and centralized Learner Recruitment Inbox (`GET /api/learners/<id>/recruitment-inbox`).
+- [x] **Placement Officer Dashboard 2.0 (`placement.py`, `PlacementPage.jsx`)**: Cross-institution isolation (`403` on other institutions), department & readiness filters, department analytics, training recommendations, nomination status transitions (`PATCH /api/placement/nominations/<id>`), and formula-safe consent-gated CSV export (`GET /api/placement/export.csv`).
+- [x] **Phase 5 Tests & Verification**: Added `backend/tests/test_phase5_recruitment_placement.py` (`4` tests), `frontend/src/test/phase5_recruitment_ui.test.jsx` (`3` tests), and `frontend/e2e/phase5_recruitment.spec.mjs`; verified `pytest` (`94 passed`), `eslint` (`0` errors, `0` warnings), `vitest` (`27 passed` across `9` files), `vite build`, Playwright (`6 passed`), and 5-viewport `0` overflow (`1366px`–`390px`).
 
 ## Phase 6: PWA Offline Auto-Sync, Mobile Polish & Performance (Pending Approval)
 - [ ] Implement automatic `bb_offline_queue_v2` replay on `online` event in `frontend/src/context/LowBandwidthContext.jsx`.

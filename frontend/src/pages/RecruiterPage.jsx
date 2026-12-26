@@ -40,6 +40,19 @@ export default function RecruiterPage() {
   const [dossier, setDossier] = useState(null)
   const [pipelineStage, setPipelineStage] = useState('interview')
   const [msgBody, setMsgBody] = useState('')
+  const [recDashboard, setRecDashboard] = useState(null)
+  const [pipelineView, setPipelineView] = useState('table') // table | kanban
+  const [selectedAppIds, setSelectedAppIds] = useState([])
+  const [schedTime, setSchedTime] = useState('2027-04-10T10:30:00Z')
+  const [schedFormat, setSchedFormat] = useState('text_multilingual')
+  const [scRec, setScRec] = useState('hire')
+  const [scReason, setScReason] = useState('Verified practical SQL & API test scores')
+  const [offerSalary, setOfferSalary] = useState(420000)
+  const [offerStart, setOfferStart] = useState('2027-05-01')
+  const [overrideReason, setOverrideReason] = useState('')
+
+  const reloadDashboard = (blind = blindReview) =>
+    api.recruiterDashboard('REC01', blind).then((r) => setRecDashboard(r.data)).catch(() => {})
 
   useEffect(() => {
     api.jobs().then((res) => setJobs(res.data || [])).catch(() => {})
@@ -49,6 +62,7 @@ export default function RecruiterPage() {
     api.listSavedSearches('REC01').then((res) => setSavedSearches(res.data || [])).catch(() => {})
     api.listRoleChallenges('status=all&recruiter_id=REC01').then((res) => setRoleChallenges(res.data || [])).catch(() => {})
     api.reviewerCalibration().then((res) => setCalibration(res.data)).catch(() => {})
+    api.recruiterDashboard('REC01', true).then((res) => setRecDashboard(res.data)).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -433,26 +447,174 @@ export default function RecruiterPage() {
         </div>
       </section>
 
-      {/* Application Pipeline, Scorecards, Messaging, Offers & Rejection Feedback */}
-      <section className="bb-dossier-card p-5 space-y-3">
-        <div className="bb-label-caps">Applicant Dossier, Pipeline, Scorecards, Messaging & Offers</div>
+      {/* Recruiter Control Centre KPIs */}
+      {recDashboard && (
+        <section className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="bb-dossier-card p-3"><div className="bb-label-caps">Active Jobs</div><div className="font-data text-2xl font-semibold">{recDashboard.kpis.active_jobs_count}</div></div>
+            <div className="bb-dossier-card p-3"><div className="bb-label-caps">Applications</div><div className="font-data text-2xl font-semibold">{recDashboard.kpis.applications_total}</div></div>
+            <div className="bb-dossier-card p-3"><div className="bb-label-caps">Shortlisted</div><div className="font-data text-2xl font-semibold">{recDashboard.kpis.shortlisted_count}</div></div>
+            <div className="bb-dossier-card p-3"><div className="bb-label-caps">Interviews</div><div className="font-data text-2xl font-semibold">{recDashboard.kpis.upcoming_schedules_count}</div></div>
+            <div className="bb-dossier-card p-3"><div className="bb-label-caps">Pending Offers</div><div className="font-data text-2xl font-semibold">{recDashboard.kpis.pending_offers_count}</div></div>
+            <div className="bb-dossier-card p-3"><div className="bb-label-caps">Shortlist Conv.</div><div className="font-data text-2xl font-semibold">{recDashboard.conversion_rates.shortlist_rate_pct}%</div></div>
+          </div>
+
+          {/* Interactive Recruitment Pipeline (Kanban / Accessible Table + Bulk Actions) */}
+          <div className="bb-dossier-card p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="bb-label-caps">Recruitment Pipeline ({recDashboard.applications.length} Applications)</div>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <button type="button" onClick={() => setPipelineView(pipelineView === 'table' ? 'kanban' : 'table')} className="bb-btn-titanium px-2.5 py-1 cursor-pointer">
+                  {pipelineView === 'table' ? 'Kanban Pipeline View' : 'Accessible Table View'}
+                </button>
+                {selectedAppIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => api.bulkPipeline('REC01', { application_ids: selectedAppIds, stage: pipelineStage }).then(() => { setSelectedAppIds([]); reloadDashboard() }).catch((e) => setShortlistMsg(e.message))}
+                    className="bb-btn-cobalt px-2.5 py-1 cursor-pointer"
+                  >
+                    Move {selectedAppIds.length} Selected → {pipelineStage}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {recDashboard.applications.length === 0 ? (
+              <p className="text-xs text-[var(--bb-ink-muted)]">No applications submitted to this organization yet.</p>
+            ) : pipelineView === 'kanban' ? (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                {['applied', 'screening', 'shortlisted', 'interview', 'offer', 'hired', 'rejected'].map((stg) => (
+                  <div key={stg} className="rounded border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] p-2 space-y-1.5">
+                    <div className="font-data text-[10px] uppercase font-semibold">{stg.replaceAll('_', ' ')}</div>
+                    {recDashboard.applications.filter((a) => a.pipeline_stage === stg).map((a) => (
+                      <button
+                        key={a.application_id}
+                        type="button"
+                        onClick={() => { setAppId(a.application_id); api.applicationDossier(a.application_id).then((r) => setDossier(r.data)) }}
+                        className="w-full text-left rounded border border-[var(--bb-border)] bg-[var(--bb-surface)] p-1.5 cursor-pointer hover:border-[var(--bb-cobalt)]"
+                      >
+                        <div className="font-semibold">{a.candidate_id}</div>
+                        <div className="text-[10px] text-[var(--bb-ink-muted)]">{a.posting_title}</div>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-[var(--bb-border)] font-data text-[10px] uppercase">
+                      <th className="py-1.5 px-2">Sel</th>
+                      <th className="py-1.5 px-2">App ID</th>
+                      <th className="py-1.5 px-2">Candidate</th>
+                      <th className="py-1.5 px-2">Role</th>
+                      <th className="py-1.5 px-2">Stage</th>
+                      <th className="py-1.5 px-2">Inspect</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recDashboard.applications.map((a) => (
+                      <tr key={a.application_id} className="border-b border-[var(--bb-border)]">
+                        <td className="py-1.5 px-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedAppIds.includes(a.application_id)}
+                            onChange={(e) => setSelectedAppIds((prev) => e.target.checked ? [...prev, a.application_id] : prev.filter((x) => x !== a.application_id))}
+                          />
+                        </td>
+                        <td className="py-1.5 px-2 font-data">{a.application_id}</td>
+                        <td className="py-1.5 px-2 font-data">{a.candidate_id}</td>
+                        <td className="py-1.5 px-2">{a.posting_title}</td>
+                        <td className="py-1.5 px-2 font-data">{a.pipeline_stage}</td>
+                        <td className="py-1.5 px-2">
+                          <button type="button" onClick={() => { setAppId(a.application_id); api.applicationDossier(a.application_id).then((r) => setDossier(r.data)) }} className="underline text-[var(--bb-cobalt-text)] cursor-pointer">
+                            Open Dossier
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Applicant Pipeline, Scorecards, Scheduling, Messaging, Offers & Rejection Feedback */}
+      <section className="bb-dossier-card p-5 space-y-4">
+        <div className="bb-label-caps">Applicant Dossier, Pipeline, Scorecards, Scheduling, Messaging & Offers</div>
         <div className="flex flex-wrap gap-2 text-xs">
           <input value={appId} onChange={(e) => setAppId(e.target.value)} placeholder="Application ID (e.g. APP-...)" className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-1.5 font-data min-w-[200px]" />
           <button type="button" onClick={() => appId.trim() && api.applicationDossier(appId.trim()).then((r) => setDossier(r.data)).catch((e) => setShortlistMsg(e.message))} className="bb-btn-titanium px-3 py-1.5 cursor-pointer">
             Load Dossier
           </button>
           <select value={pipelineStage} onChange={(e) => setPipelineStage(e.target.value)} className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-1.5 font-data">
-            {['applied', 'screening', 'technical_round', 'interview', 'offer', 'hired', 'rejected'].map((st) => <option key={st} value={st}>{st}</option>)}
+            {['applied', 'screening', 'shortlisted', 'assessment', 'technical_round', 'interview', 'final_review', 'offer', 'hired', 'rejected', 'archived'].map((st) => <option key={st} value={st}>{st}</option>)}
           </select>
-          <button type="button" onClick={() => appId.trim() && api.updatePipeline(appId.trim(), { stage: pipelineStage, updated_by: 'REC01' }).then(() => api.applicationDossier(appId.trim()).then((r) => setDossier(r.data)))} className="bb-btn-cobalt px-3 py-1.5 cursor-pointer">
+          <button type="button" onClick={() => appId.trim() && api.updatePipeline(appId.trim(), { stage: pipelineStage, updated_by: 'REC01' }).then(() => { reloadDashboard(); api.applicationDossier(appId.trim()).then((r) => setDossier(r.data)) })} className="bb-btn-cobalt px-3 py-1.5 cursor-pointer">
             Update Stage
           </button>
         </div>
         {dossier && (
-          <div className="text-xs space-y-2 border-t border-[var(--bb-border)] pt-3">
+          <div className="text-xs space-y-3 border-t border-[var(--bb-border)] pt-3">
             <div className="font-data">
-              {dossier.posting_title} · Learner {dossier.learner_id} · Stage: <strong>{dossier.pipeline_stage}</strong> · Scorecards: {dossier.scorecards.length} · Schedules: {dossier.schedules.length}
+              {dossier.posting_title} · Candidate {dossier.learner_id} · Stage: <strong>{dossier.pipeline_stage}</strong> · Scorecards: {dossier.scorecards.length} · Schedules: {dossier.schedules.length}
             </div>
+
+            {/* Structured Scorecard, Interview Scheduler, Offer & Human Override */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="rounded border border-[var(--bb-border)] p-3 space-y-2">
+                <div className="bb-label-caps">Schedule Interview (Conflict-Checked)</div>
+                <div className="flex flex-wrap gap-2">
+                  <input value={schedTime} onChange={(e) => setSchedTime(e.target.value)} className="flex-1 rounded border border-[var(--bb-border)] px-2 py-1 font-data" />
+                  <select value={schedFormat} onChange={(e) => setSchedFormat(e.target.value)} className="rounded border border-[var(--bb-border)] px-2 py-1 font-data">
+                    <option value="text_multilingual">text_multilingual</option>
+                    <option value="video_optional">video_optional</option>
+                    <option value="onsite">onsite</option>
+                  </select>
+                  <button type="button" onClick={() => api.createSchedule(dossier.application_id, { scheduled_for: schedTime, format: schedFormat, duration_minutes: 30 }).then(() => { reloadDashboard(); api.applicationDossier(dossier.application_id).then((r) => setDossier(r.data)) }).catch((e) => setShortlistMsg(e.message))} className="bb-btn-cobalt px-2.5 py-1 cursor-pointer">
+                    Schedule
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded border border-[var(--bb-border)] p-3 space-y-2">
+                <div className="bb-label-caps">Structured Interview Scorecard</div>
+                <div className="flex flex-wrap gap-2">
+                  <select value={scRec} onChange={(e) => setScRec(e.target.value)} className="rounded border border-[var(--bb-border)] px-2 py-1 font-data">
+                    {['strong_hire', 'hire', 'hold', 'no_hire'].map((r) => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                  <input value={scReason} onChange={(e) => setScReason(e.target.value)} className="flex-1 rounded border border-[var(--bb-border)] px-2 py-1" placeholder="Evidence reason..." />
+                  <button type="button" onClick={() => api.createScorecard(dossier.application_id, { reviewer_id: 'REC01', overall_recommendation: scRec, evidence_reasons: [scReason], rubric_scores: { technical: 3, problem_solving: 3 } }).then(() => api.applicationDossier(dossier.application_id).then((r) => setDossier(r.data))).catch((e) => setShortlistMsg(e.message))} className="bb-btn-titanium px-2.5 py-1 cursor-pointer">
+                    Save Scorecard
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded border border-[var(--bb-border)] p-3 space-y-2">
+                <div className="bb-label-caps">Offer Management (Demo)</div>
+                <div className="flex flex-wrap gap-2">
+                  <input type="number" value={offerSalary} onChange={(e) => setOfferSalary(Number(e.target.value))} className="w-24 rounded border border-[var(--bb-border)] px-2 py-1 font-data" />
+                  <input type="date" value={offerStart} onChange={(e) => setOfferStart(e.target.value)} className="rounded border border-[var(--bb-border)] px-2 py-1 font-data" />
+                  <button type="button" onClick={() => api.extendOffer(dossier.application_id, { salary_offered: offerSalary, start_date: offerStart, status: 'extended' }).then(() => { reloadDashboard(); api.applicationDossier(dossier.application_id).then((r) => setDossier(r.data)) }).catch((e) => setShortlistMsg(e.message))} className="bb-btn-cobalt px-2.5 py-1 cursor-pointer">
+                    Extend Demo Offer
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded border border-[var(--bb-border)] p-3 space-y-2">
+                <div className="bb-label-caps">Human Ranking Override (Audited)</div>
+                <div className="flex flex-wrap gap-2">
+                  <input value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} placeholder="Recorded human review rationale..." className="flex-1 rounded border border-[var(--bb-border)] px-2 py-1" />
+                  <button type="button" onClick={() => overrideReason.trim() && api.rankingOverride(dossier.application_id, { reason: overrideReason }).then(() => { setShortlistMsg('Human ranking override audited.'); setOverrideReason('') }).catch((e) => setShortlistMsg(e.message))} className="bb-btn-titanium px-2.5 py-1 cursor-pointer">
+                    Record Override
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-2">
               <input value={msgBody} onChange={(e) => setMsgBody(e.target.value)} placeholder="Message candidate..." className="flex-1 rounded border border-[var(--bb-border)] px-2 py-1" />
               <button type="button" onClick={() => msgBody.trim() && api.sendAppMessage(dossier.application_id, { sender_role: 'recruiter', sender_id: 'REC01', body: msgBody }).then(() => { setMsgBody(''); api.applicationDossier(dossier.application_id).then((r) => setDossier(r.data)) })} className="bb-btn-titanium px-2.5 py-1 cursor-pointer">

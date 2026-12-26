@@ -7,6 +7,8 @@ export default function PlacementPage() {
   const [drives, setDrives] = useState([])
   const [studentId, setStudentId] = useState('L050')
   const [consent, setConsent] = useState(null)
+  const [deptFilter, setDeptFilter] = useState('')
+  const [minReadinessFilter, setMinReadinessFilter] = useState(0)
 
   const [driveTitle, setDriveTitle] = useState('')
   const [driveOrg, setDriveOrg] = useState('Hubballi Tech Cell (Demo)')
@@ -16,8 +18,11 @@ export default function PlacementPage() {
 
   const load = useCallback(async () => {
     try {
+      const qs = new URLSearchParams()
+      if (deptFilter.trim()) qs.set('department', deptFilter.trim())
+      if (Number(minReadinessFilter) > 0) qs.set('min_readiness', String(minReadinessFilter))
       const [dRes, drRes, cRes] = await Promise.all([
-        api.placementDashboard(),
+        api.placementDashboard(qs.toString()),
         api.campusDrives(),
         api.placementConsent(studentId),
       ])
@@ -27,7 +32,7 @@ export default function PlacementPage() {
     } catch (err) {
       setMsg(err.message)
     }
-  }, [studentId])
+  }, [studentId, deptFilter, minReadinessFilter])
 
   useEffect(() => {
     load()
@@ -76,13 +81,18 @@ export default function PlacementPage() {
             Only students who explicitly opt in appear in cohort readiness analytics, skill heatmaps, and campus drive nominations.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} placeholder="Department filter..." className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-2 text-xs" />
+          <input type="number" min={0} max={100} value={minReadinessFilter} onChange={(e) => setMinReadinessFilter(Number(e.target.value))} aria-label="Minimum readiness filter" className="w-20 rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2 py-2 font-data text-xs" />
           <select value={studentId} onChange={(e) => setStudentId(e.target.value)} className="rounded-[4px] border border-[var(--bb-border-strong)] bg-[var(--bb-surface-elevated)] px-2.5 py-2 font-data text-xs">
             {['L050', 'L051', 'L030', 'L016', 'L001'].map((id) => <option key={id} value={id}>{id}</option>)}
           </select>
           <button type="button" onClick={() => toggleConsent(!(consent?.consent_granted))} className="bb-btn-titanium px-3 py-2 text-xs cursor-pointer">
             {consent?.consent_granted ? `Revoke Consent (${studentId})` : `Grant Consent (${studentId})`}
           </button>
+          <a href="/api/placement/export.csv" className="bb-btn-cobalt px-3 py-2 text-xs no-underline">
+            Export Consent-Gated CSV
+          </a>
         </div>
       </div>
 
@@ -90,11 +100,30 @@ export default function PlacementPage() {
 
       {dashboard && (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--bb-border)] border-y border-[var(--bb-border)] py-4">
+          <div className="grid grid-cols-1 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--bb-border)] border-y border-[var(--bb-border)] py-4">
             <div className="px-3 py-2"><div className="bb-label-caps">Consenting Students</div><div className="font-data text-3xl font-semibold">{dashboard.cohort_analytics.consenting_students_count}</div></div>
             <div className="px-3 py-2"><div className="bb-label-caps">Non-Consenting Excluded</div><div className="font-data text-3xl font-semibold">{dashboard.cohort_analytics.non_consenting_excluded_count}</div></div>
             <div className="px-3 py-2"><div className="bb-label-caps">Avg Confirmed Readiness</div><div className="font-data text-3xl font-semibold text-[var(--bb-lime-ink)]">{dashboard.cohort_analytics.average_confirmed_readiness_pct}%</div></div>
+            <div className="px-3 py-2"><div className="bb-label-caps">Verified Credentials</div><div className="font-data text-3xl font-semibold">{dashboard.cohort_analytics.verified_credentials_total ?? 0}</div></div>
           </div>
+
+          {dashboard.department_analytics?.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              {dashboard.department_analytics.map((da) => (
+                <div key={da.department} className="bb-dossier-card p-3">
+                  <div className="font-semibold">{da.department}</div>
+                  <div className="font-data text-[var(--bb-ink-muted)]">{da.students_count} consenting · Avg {da.average_readiness_pct}%</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {dashboard.training_recommendations?.length > 0 && (
+            <div className="bb-dossier-card p-3 text-xs space-y-1">
+              <div className="bb-label-caps">Cohort Placement Training Recommendations</div>
+              {dashboard.training_recommendations.map((tr, i) => <div key={i} className="text-[var(--bb-ink-muted)]">{tr}</div>)}
+            </div>
+          )}
 
           {/* Skill Heatmap */}
           <section className="space-y-3">

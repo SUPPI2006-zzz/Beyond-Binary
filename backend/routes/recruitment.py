@@ -724,3 +724,162 @@ def update_sharing_preferences(learner_id: str):
         else:
             conn.execute(db.learner_preferences.insert().values(id=f"LP-{uuid.uuid4().hex[:12]}", learner_id=learner_id, **vals))
         return {"data": {"learner_id": learner_id, **vals}}
+
+
+@recruitment_api.get("/recruiters/<recruiter_id>/dashboard")
+def get_recruiter_dashboard(recruiter_id: str):
+    """Comprehensive Recruiter Control Centre with real persisted analytics, pipeline counts & blind-safe application rows."""
+    _validate_recruiter(recruiter_id)
+    blind_review = request.args.get("blind_review", "true").strip().lower() != "false"
+    with _engine().connect() as conn:
+        rec = conn.execute(select(db.recruiters).where(db.recruiters.c.id == recruiter_id)).mappings().one_or_none()
+        if rec is None:
+            raise NotFound("Recruiter not found.")
+
+        postings = [
+            dict(r)
+            for r in conn.execute(
+                select(db.postings).where(db.postings.c.org_id == rec["org_id"])
+            ).mappings()
+        ]
+        posting_by_id = {p["id"]: p for p in postings}
+        posting_ids = list(posting_by_id.keys())
+
+        apps = [
+            dict(r)
+            for r in conn.execute(
+                select(db.job_applications)
+                .where(db.job_applications.c.posting_id.in_(posting_ids))
+                .order_by(db.job_applications.c.created_at.desc())
+            ).mappings()
+        ] if posting_ids else []
+        app_ids = [a["id"] for a in apps]
+
+        pipes = {
+            r["application_id"]: dict(r)
+            for r in conn.execute(select(db.pipeline_stages).where(db.pipeline_stages.c.application_id.in_(app_ids))).mappings()
+        } if app_ids else {}
+        schedules = [
+            dict(r)
+            for r in conn.execute(
+                select(db.interview_schedules).where(db.interview_schedules.c.recruiter_id == recruiter_id)
+            ).mappings()
+        ]
+        offers = [
+            dict(r)
+            for r in conn.execute(
+                select(db.job_offers).where(db.job_offers.c.recruiter_id == recruiter_id)
+            ).mappings()
+        ]
+        msgs = [
+            dict(r)
+            for r in conn.execute(
+                select(db.recruitment_messages)
+                .where(db.recruitment_messages.c.application_id.in_(app_ids))
+                .order_by(db.recruitment_messages.c.created_at.desc())
+                .limit(20)
+            ).mappings()
+        ] if app_ids else []
+        pools_cnt = len(list(conn.execute(select(db.talent_pools.c.id).where(db.talent_pools.c.recruiter_id == recruiter_id)).scalars()))
+        searches_cnt = len(list(conn.execute(select(db.saved_searches.c.id).where(db.saved_searches.c.recruiter_id == recruiter_id)).scalars()))
+        shortlists_cnt = len(list(conn.execute(select(db.recruiter_shortlists.c.id).where(db.recruiter_shortlists.c.recruiter_id == recruiter_id)).scalars()))
+
+        by_stage: dict[str, int] = {}
+        app_rows: list[dict[str, Any]] = []
+        for a in apps:
+            st = (pipes.get(a["id"]) or {}).get("stage") or (
+                "shortlisted" if a["status"] == "shortlisted" else "applied"
+            )
+            by_stage[st] = by_stage.get(st, 0) + 1
+            post = posting_by_id.get(a["posting_id"], {})
+            app_rows.append({
+                "application_id": a["id"],
+                "posting_id": a["posting_id"],
+                "posting_title": post.get("title", a["posting_id"]),
+                "candidate_id": f"CAND-{a['learner_id']}" if blind_review else a["learner_id"],
+                "learner_id": None if blind_review else a["learner_id"],
+                "identity_masked": blind_review,
+                "pipeline_stage": st,
+                "application_status": a["status"],
+                "created_at": a["created_at"].isoformat() if hasattr(a["created_at"], "isoformat") else str(a["created_at"]),
+            })
+
+        total_apps = len(apps)
+        shortlisted_or_beyond = sum(
+            cnt for stg, cnt in by_stage.items()
+            if stg in {"shortlisted", "assessment", "technical_round", "interview", "final_review", "offer", "hired"}
+        )
+        hired_cnt = by_stage.get("hired", 0)
+        return {
+            "data": {
+                "recruiter_id": recruiter_id,
+                "org_id": rec["org_id"],
+                "blind_review": blind_review,
+                "kpis": {
+                    "active_jobs_count": sum(1 for p in postings if p["status"] == "active"),
+                    "archived_jobs_count": sum(1 for p in postings if p["status"] != "active"),
+                    "applications_total": total_apps,
+                    "shortlisted_count": max(shortlists_cnt, by_stage.get("shortlisted", 0)),
+                    "awaiting_assessment_count": by_stage.get("assessment", 0) + by_stage.get("screening", 0),
+                    "upcoming_schedules_count": sum(1 for s in schedules if s["status"] in {"proposed", "confirmed", "rescheduled"}),
+                    "pending_offers_count": sum(1 for o in offers if o["status"] in {"draft", "extended"}),
+                    "talent_pools_count": pools_cnt,
+                    "saved_searches_count": searches_cnt,
+                    "messages_count": len(msgs),
+                },
+                "pipeline_by_stage": by_stage,
+                "conversion_rates": {
+                    "denominator_applications": total_apps,
+                    "shortlist_rate_pct": round((shortlisted_or_beyond / total_apps) * 100.0, 1) if total_apps else 0.0,
+                    "hire_rate_pct": round((hired_cnt / total_apps) * 100.0, 1) if total_apps else 0.0,
+                },
+                "applications": app_rows,
+                "recent_messages": [
+                    {
+                        "message_id": m["id"],
+                        "application_id": m["application_id"],
+                        "sender_role": m["sender_role"],
+                        "body": m["body"],
+                    }
+                    for m in msgs[:8]
+                ],
+            }
+        }
+
+
+@recruitment_api.post("/applications/<application_id>/ranking-override")
+def record_ranking_override(application_id: str):
+    """Allow an authorized human recruiter to override matching rank with mandatory recorded rationale."""
+    if not _APP_RE.fullmatch(application_id):
+        raise BadRequest("Invalid application_id.")
+    payload = request.get_json(silent=True) or {}
+    reason = str(payload.get("reason", "")).strip()
+    if not reason:
+        raise BadRequest("A recorded human review reason is required for ranking override.")
+
+    with _engine().begin() as conn:
+        app_row = conn.execute(
+            select(db.job_applications, db.postings.c.recruiter_id, db.postings.c.org_id)
+            .select_from(db.job_applications.join(db.postings, db.job_applications.c.posting_id == db.postings.c.id))
+            .where(db.job_applications.c.id == application_id)
+        ).mappings().one_or_none()
+        if app_row is None:
+            raise NotFound("Application not found.")
+        enforce_recruiter_ownership(app_row["recruiter_id"], org_id=app_row["org_id"])
+
+        audit_id = f"AUD-{uuid.uuid4().hex[:12]}"
+        conn.execute(
+            db.admin_audit_logs.insert().values(
+                id=audit_id,
+                actor_id=app_row["recruiter_id"],
+                action="human_ranking_override",
+                target_id=application_id,
+                outcome="recorded",
+                correlation_id=uuid.uuid4().hex[:12],
+                context_json={
+                    "reason": reason[:600],
+                    "override_priority": str(payload.get("override_priority", "manual_review"))[:60],
+                },
+            )
+        )
+        return {"data": {"audit_id": audit_id, "application_id": application_id, "reason": reason[:600], "human_reviewed": True}}, 201

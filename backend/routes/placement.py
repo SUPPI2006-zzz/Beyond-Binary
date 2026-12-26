@@ -1,12 +1,14 @@
 """Placement Officer Dashboard: consent-based student records, readiness analytics, skill heatmaps, campus drives & nominations."""
 from __future__ import annotations
 
+import csv
+import io
 import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, Response, current_app, request
 from sqlalchemy import select
 from werkzeug.exceptions import BadRequest, Forbidden, NotFound
 
@@ -129,14 +131,29 @@ def update_placement_consent(learner_id: str):
 
 @placement_api.get("/dashboard")
 def placement_dashboard():
-    """Consent-gated cohort readiness analytics & skill heatmap."""
+    """Consent-gated cohort readiness analytics, department breakdown & skill heatmap with institution isolation."""
     enforce_placement_officer()
+    dept_filter = (request.args.get("department") or "").strip().lower()
+    inst_filter = (request.args.get("institution") or "").strip()
+    try:
+        min_readiness = float(request.args.get("min_readiness", "0"))
+    except ValueError:
+        min_readiness = 0.0
+
     with _engine().begin() as conn:
         officer_id = _ensure_demo_officer(conn)
+        officer = conn.execute(select(db.placement_officers).where(db.placement_officers.c.id == officer_id)).mappings().one_or_none()
+        allowed_institution = officer["institution_name"] if officer else "Hubballi Institute of Technology (Demo)"
+        if inst_filter and inst_filter.lower() != allowed_institution.lower():
+            raise Forbidden("Cross-institution access denied: officer is restricted to their own institution.")
+
         consents = {
             r["learner_id"]: dict(r)
             for r in conn.execute(
-                select(db.placement_consents).where(db.placement_consents.c.consent_granted.is_(True))
+                select(db.placement_consents).where(
+                    db.placement_consents.c.consent_granted.is_(True),
+                    db.placement_consents.c.institution_name == allowed_institution,
+                )
             ).mappings()
         }
         skills_list = [dict(r) for r in conn.execute(select(db.skills.c.id, db.skills.c.name, db.skills.c.category, db.skills.c.aliases)).mappings()]
@@ -153,11 +170,19 @@ def placement_dashboard():
 
         student_records: list[dict[str, Any]] = []
         heatmap_counts: dict[str, dict[str, int]] = {}
+        dept_buckets: dict[str, list[float]] = {}
+        readiness_dist = {"ready_75_plus": 0, "developing_45_74": 0, "foundational_under_45": 0}
+        creds_total = 0
 
         for lid, c_row in sorted(consents.items()):
             learner = conn.execute(select(db.learners).where(db.learners.c.id == lid)).mappings().one_or_none()
             if not learner:
                 continue
+            prof_json = learner.get("profile") if isinstance(learner.get("profile"), dict) else {}
+            dept = str(prof_json.get("department") or prof_json.get("branch") or "Computer Science")
+            if dept_filter and dept_filter not in dept.lower():
+                continue
+
             ev = {
                 r["skill_id"]: dict(r)
                 for r in conn.execute(select(db.learner_skills).where(db.learner_skills.c.learner_id == lid)).mappings()
@@ -184,13 +209,27 @@ def placement_dashboard():
                     graph=kg,
                 )
                 readiness_pct = float(gap["confirmed_readiness"])
+            if readiness_pct < min_readiness:
+                continue
+
+            cred_cnt = len(list(conn.execute(select(db.credentials.c.id).where(db.credentials.c.learner_id == lid)).scalars()))
+            creds_total += cred_cnt
+            if readiness_pct >= 75.0:
+                readiness_dist["ready_75_plus"] += 1
+            elif readiness_pct >= 45.0:
+                readiness_dist["developing_45_74"] += 1
+            else:
+                readiness_dist["foundational_under_45"] += 1
+            dept_buckets.setdefault(dept, []).append(readiness_pct)
 
             student_records.append({
                 "learner_id": lid,
                 "institution_name": c_row["institution_name"],
+                "department": dept,
                 "target_role": target_role,
                 "confirmed_readiness_pct": readiness_pct,
                 "verified_skills_count": sum(1 for v in ev.values() if int(v["estimated_level"]) >= 1),
+                "verified_credentials_count": cred_cnt,
                 "share_resumes": bool(c_row["share_resumes"]),
             })
 
@@ -200,16 +239,69 @@ def placement_dashboard():
         return {
             "data": {
                 "officer_id": officer_id,
-                "consent_guardrail": "Only learners who explicitly granted placement consent appear in this dashboard.",
+                "institution_name": allowed_institution,
+                "consent_guardrail": "Only learners who explicitly granted placement consent for this institution appear in this dashboard.",
                 "cohort_analytics": {
                     "consenting_students_count": len(student_records),
-                    "non_consenting_excluded_count": max(0, total_learners - len(student_records)),
+                    "non_consenting_excluded_count": max(0, total_learners - len(consents)),
                     "average_confirmed_readiness_pct": avg_readiness,
+                    "verified_credentials_total": creds_total,
+                    "readiness_distribution": readiness_dist,
                 },
+                "department_analytics": [
+                    {"department": d, "students_count": len(vals), "average_readiness_pct": round(sum(vals) / len(vals), 1)}
+                    for d, vals in sorted(dept_buckets.items())
+                ],
+                "training_recommendations": [
+                    f"Prioritize {h['name']} ({h['skill_id']}) workshops for students below Level 2."
+                    for h in sorted(heatmap_counts.values(), key=lambda x: x["l2"] + x["l3_plus"])[:3]
+                ],
                 "student_records": student_records,
                 "skill_heatmap": sorted(heatmap_counts.values(), key=lambda x: x["skill_id"]),
             }
         }
+
+
+@placement_api.patch("/nominations/<nomination_id>")
+def update_nomination_status(nomination_id: str):
+    enforce_placement_officer()
+    payload = request.get_json(silent=True) or {}
+    status = str(payload.get("status", "")).strip()
+    if status not in {"nominated", "shortlisted", "selected", "withdrawn", "exception_review"}:
+        raise BadRequest("Invalid nomination status.")
+    with _engine().begin() as conn:
+        nom = conn.execute(select(db.drive_nominations).where(db.drive_nominations.c.id == nomination_id)).mappings().one_or_none()
+        if nom is None:
+            raise NotFound("Nomination not found.")
+        conn.execute(db.drive_nominations.update().where(db.drive_nominations.c.id == nomination_id).values(status=status))
+        return {"data": {"nomination_id": nomination_id, "status": status}}
+
+
+def _csv_safe(val: Any) -> str:
+    s = str(val if val is not None else "")
+    if s and s[0] in ("=", "+", "-", "@"):
+        return "'" + s
+    return s
+
+
+@placement_api.get("/export.csv")
+def export_placement_csv():
+    """Consent-gated CSV export for Placement Officers (never exports non-consenting students)."""
+    dash = placement_dashboard()["data"]
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["learner_id", "institution_name", "department", "target_role", "confirmed_readiness_pct", "verified_skills_count", "verified_credentials_count"])
+    for r in dash["student_records"]:
+        writer.writerow([
+            _csv_safe(r["learner_id"]),
+            _csv_safe(r["institution_name"]),
+            _csv_safe(r["department"]),
+            _csv_safe(r["target_role"]),
+            r["confirmed_readiness_pct"],
+            r["verified_skills_count"],
+            r["verified_credentials_count"],
+        ])
+    return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=placement-cohort-report.csv"})
 
 
 @placement_api.get("/drives")

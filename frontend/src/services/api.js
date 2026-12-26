@@ -155,6 +155,9 @@ export const api = {
   credentialHistory: (credId) => apiRequest(`/credentials/${credId}/history`),
 
   // Advanced Recruitment Pro
+  recruiterDashboard: (recruiterId, blind = true) => apiRequest(`/recruiters/${recruiterId}/dashboard?blind_review=${blind}`),
+  bulkPipeline: (recruiterId, body) => apiRequest(`/recruiters/${recruiterId}/pipeline/bulk`, { method: 'POST', body }),
+  rankingOverride: (appId, body) => apiRequest(`/applications/${appId}/ranking-override`, { method: 'POST', body }),
   compareCandidates: (body) => apiRequest('/recruiters/compare', { method: 'POST', body }),
   listPools: (recruiterId) => apiRequest(`/recruiters/${recruiterId}/pools`),
   createPool: (recruiterId, body) => apiRequest(`/recruiters/${recruiterId}/pools`, { method: 'POST', body }),
@@ -162,21 +165,26 @@ export const api = {
   listSavedSearches: (recruiterId) => apiRequest(`/recruiters/${recruiterId}/saved-searches`),
   createSavedSearch: (recruiterId, body) => apiRequest(`/recruiters/${recruiterId}/saved-searches`, { method: 'POST', body }),
   applicationDossier: (appId) => apiRequest(`/applications/${appId}/dossier`),
+  exportApplicationDossier: (appId) => apiRequest(`/applications/${appId}/dossier/export`),
   updatePipeline: (appId, body) => apiRequest(`/applications/${appId}/pipeline`, { method: 'PATCH', body }),
   createScorecard: (appId, body) => apiRequest(`/applications/${appId}/scorecards`, { method: 'POST', body }),
   createSchedule: (appId, body) => apiRequest(`/applications/${appId}/schedules`, { method: 'POST', body }),
+  updateSchedule: (schedId, body) => apiRequest(`/schedules/${schedId}`, { method: 'PATCH', body }),
   sendAppMessage: (appId, body) => apiRequest(`/applications/${appId}/messages`, { method: 'POST', body }),
+  reportMessage: (msgId, body) => apiRequest(`/messages/${msgId}/report`, { method: 'POST', body }),
   extendOffer: (appId, body) => apiRequest(`/applications/${appId}/offer`, { method: 'POST', body }),
   respondOffer: (offerId, body) => apiRequest(`/offers/${offerId}`, { method: 'PATCH', body }),
   issueRejectionFeedback: (appId, body) => apiRequest(`/applications/${appId}/rejection-feedback`, { method: 'POST', body }),
+  learnerRecruitmentInbox: (learnerId) => apiRequest(`/learners/${learnerId}/recruitment-inbox`),
 
   // Placement Officer Dashboard
   placementConsent: (learnerId) => apiRequest(`/placement/consent/${learnerId}`),
   updatePlacementConsent: (learnerId, body) => apiRequest(`/placement/consent/${learnerId}`, { method: 'PUT', body }),
-  placementDashboard: () => apiRequest('/placement/dashboard'),
+  placementDashboard: (params = '') => apiRequest(`/placement/dashboard${params ? `?${params}` : ''}`),
   campusDrives: () => apiRequest('/placement/drives'),
   createCampusDrive: (body) => apiRequest('/placement/drives', { method: 'POST', body }),
   nominateStudent: (driveId, body) => apiRequest(`/placement/drives/${driveId}/nominate`, { method: 'POST', body }),
+  updateNomination: (nomId, body) => apiRequest(`/placement/nominations/${nomId}`, { method: 'PATCH', body }),
 
   // 9 Original Innovations
   proofGraph: (learnerId, roleId = '') => apiRequest(`/innovations/proof-graph/${learnerId}${roleId ? `?role_id=${roleId}` : ''}`),

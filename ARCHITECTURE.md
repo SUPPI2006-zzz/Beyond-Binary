@@ -38,7 +38,7 @@ Beyond Binary 2.0 is a modular, privacy-first, evidence-backed skill verificatio
 
 ---
 
-## 3. Data Structures & Algorithms Inventory (Phases 0–4 Verified Locations & Complexities)
+## 3. Data Structures & Algorithms Inventory (Phases 0–5 Verified Locations & Complexities)
 
 | Algorithm / Data Structure | Code Location(s) | Functional Use Case | Time / Space Complexity |
 |---|---|---|---|
