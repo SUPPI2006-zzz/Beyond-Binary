@@ -668,3 +668,172 @@ def post_resolve_proof_conflict(learner_id: str):
                 route = "/assessment"
             actions.append({"kind": kind, "skills": c.get("skills", []), "reason": c.get("reason"), "recommended_action": step, "route": route})
         return {"data": {"learner_id": learner_id, "conflicts_count": len(actions), "resolution_plan": actions}}
+
+
+@innovations_api.get("/digital-twin/<learner_id>")
+def get_skill_digital_twin(learner_id: str):
+    """Skill Digital Twin combining verified levels, freshness decay, claims & target-role gap."""
+    _validate_learner(learner_id)
+    with _engine().connect() as conn:
+        learner = conn.execute(select(db.learners).where(db.learners.c.id == learner_id)).mappings().one_or_none()
+        if not learner:
+            raise NotFound("Learner not found.")
+        pg = build_proof_graph(conn, learner_id=learner_id, target_role_id=learner.get("target_role"))
+        skills = [
+            {
+                "skill_id": n.get("skill_id") or n.get("id"),
+                "label": n.get("label", ""),
+                "level": n.get("level", 0),
+                "freshness": n.get("freshness_status", "fresh"),
+            }
+            for n in pg["nodes"]
+            if n.get("kind") == "skill"
+        ]
+        return {
+            "data": {
+                "learner_id": learner_id,
+                "target_role": learner.get("target_role"),
+                "skills_snapshot": skills,
+                "blockers_count": len(pg.get("blockers") or []),
+                "summary": pg.get("summary", {}),
+            }
+        }
+
+
+@innovations_api.post("/career-path-optimizer")
+def post_career_path_optimizer():
+    """Multi-step topological + greedy career transition optimizer."""
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner(payload.get("learner_id"))
+    target_role_id = str(payload.get("target_role_id", "J01")).strip()
+    hours_per_week = max(2, min(40, int(payload.get("hours_per_week", 8))))
+    with _engine().connect() as conn:
+        pg = build_proof_graph(conn, learner_id=learner_id, target_role_id=target_role_id)
+        blockers = pg.get("blockers") or []
+        plan = []
+        total_hours = 0
+        for idx, b in enumerate(blockers, start=1):
+            est_h = max(3, int(b.get("gap_levels", 1)) * 4)
+            total_hours += est_h
+            plan.append({
+                "step": idx,
+                "skill_id": b["skill_id"],
+                "skill_name": b.get("skill_name", b["skill_id"]),
+                "estimated_hours": est_h,
+                "recommended_route": "/journey",
+            })
+        return {
+            "data": {
+                "learner_id": learner_id,
+                "target_role_id": target_role_id,
+                "total_estimated_hours": total_hours,
+                "estimated_weeks": max(1, (total_hours + hours_per_week - 1) // hours_per_week),
+                "ordered_steps": plan,
+            }
+        }
+
+
+@innovations_api.get("/skill-transfer-map/<learner_id>")
+def get_skill_transfer_map(learner_id: str):
+    """Cross-domain skill transferability map across all target roles."""
+    _validate_learner(learner_id)
+    with _engine().connect() as conn:
+        ev = {
+            r["skill_id"]: int(r["estimated_level"])
+            for r in conn.execute(select(db.learner_skills).where(db.learner_skills.c.learner_id == learner_id)).mappings()
+        }
+        roles = list(conn.execute(select(db.roles)).mappings())
+        reqs = list(conn.execute(select(db.requirements)).mappings())
+        req_by_role: dict[str, list[dict[str, Any]]] = {}
+        for rq in reqs:
+            req_by_role.setdefault(rq["role_id"], []).append(dict(rq))
+        transfers = []
+        for r in roles:
+            r_reqs = req_by_role.get(r["id"], [])
+            matched = [rq["skill_id"] for rq in r_reqs if ev.get(rq["skill_id"], 0) >= int(rq["min_level"])]
+            pct = round((len(matched) / max(1, len(r_reqs))) * 100.0, 1)
+            transfers.append({"role_id": r["id"], "role_title": r["title"], "transferable_skills": matched, "transfer_coverage_pct": pct})
+        transfers.sort(key=lambda x: -x["transfer_coverage_pct"])
+        return {"data": {"learner_id": learner_id, "role_transfers": transfers}}
+
+
+@innovations_api.get("/mistake-library/<learner_id>")
+def get_personalized_mistake_library(learner_id: str):
+    """Aggregate low-scoring assessment attempts & interview weak points for targeted revision."""
+    _validate_learner(learner_id)
+    with _engine().connect() as conn:
+        rows = list(
+            conn.execute(
+                select(db.attempts.c.id, db.attempts.c.score, db.attempts.c.response, db.assignments.c.skill_id, db.assignments.c.challenge_id)
+                .select_from(db.attempts.join(db.sessions, db.attempts.c.session_id == db.sessions.c.id).join(db.assignments, db.attempts.c.assignment_id == db.assignments.c.id))
+                .where(db.sessions.c.learner_id == learner_id, db.attempts.c.score <= 2)
+                .order_by(db.attempts.c.created_at.desc())
+                .limit(20)
+            ).mappings()
+        )
+        entries = [
+            {
+                "attempt_id": r["id"],
+                "skill_id": r["skill_id"],
+                "challenge_id": r["challenge_id"],
+                "score": r["score"],
+                "diagnostic_note": f"Review edge cases for {r['skill_id']} ({r['challenge_id']}).",
+                "remediation_route": "/journey",
+            }
+            for r in rows
+        ]
+        return {"data": {"learner_id": learner_id, "mistakes_count": len(entries), "entries": entries}}
+
+
+@innovations_api.get("/confidence-proof/<learner_id>")
+def get_confidence_aware_proof(learner_id: str):
+    """Confidence intervals & corroboration tiers per verified skill."""
+    _validate_learner(learner_id)
+    with _engine().connect() as conn:
+        rows = list(conn.execute(select(db.learner_skills).where(db.learner_skills.c.learner_id == learner_id)).mappings())
+        items = []
+        for r in rows:
+            conf = float(r["confidence"] or 0.0)
+            ev_cnt = int(r["evidence_count"] or 0)
+            margin = round(max(0.05, 0.35 - 0.06 * ev_cnt), 3)
+            items.append({
+                "skill_id": r["skill_id"],
+                "estimated_level": int(r["estimated_level"]),
+                "confidence": conf,
+                "confidence_interval": [round(max(0.0, conf - margin), 3), round(min(1.0, conf + margin), 3)],
+                "evidence_count": ev_cnt,
+                "corroboration_tier": "multi_source_verified" if ev_cnt >= 2 and conf >= 0.65 else "provisional",
+            })
+        return {"data": {"learner_id": learner_id, "skills": items}}
+
+
+@innovations_api.get("/explain-ranking/<learner_id>")
+def get_explain_my_ranking(learner_id: str):
+    """Transparent decomposition of candidate ranking factors (verified skills & evidence only; zero XP/demographics)."""
+    _validate_learner(learner_id)
+    role_id = request.args.get("role_id")
+    with _engine().connect() as conn:
+        learner = conn.execute(select(db.learners).where(db.learners.c.id == learner_id)).mappings().one_or_none()
+        if not learner:
+            raise NotFound("Learner not found.")
+        eff_role = role_id or learner.get("target_role") or "J01"
+        pg = build_proof_graph(conn, learner_id=learner_id, target_role_id=eff_role)
+        ev_cnt = sum(1 for n in pg["nodes"] if str(n.get("kind", "")).startswith(("assessment", "artifact", "receipt", "credential")))
+        return {
+            "data": {
+                "learner_id": learner_id,
+                "role_id": eff_role,
+                "verified_evidence_nodes": ev_cnt,
+                "blockers_remaining": len(pg.get("blockers") or []),
+                "excluded_factors": ["xp", "streaks", "community_posts", "demographics", "accessibility_accommodations"],
+                "explanation": f"Ranking for {eff_role} is derived strictly from {ev_cnt} verified evidence node(s) and {len(pg.get('blockers') or [])} remaining skill gap(s).",
+            }
+        }
+
+
+@innovations_api.get("/fairness-eval-lab")
+def get_fairness_evaluation_lab():
+    """Run reproducible Fairness Evaluation Lab benchmarks on synthetic probes."""
+    from backend.services.fairness_eval_lab import run_fairness_evaluation_lab
+
+    return {"data": run_fairness_evaluation_lab()}

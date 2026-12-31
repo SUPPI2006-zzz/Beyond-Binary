@@ -1,6 +1,6 @@
 # Beyond Binary 2.0 — Task Checklist
 
-> **Execution Rule**: Phases 0, 1, 2, 3, 4, 5, and 5.5 are complete and verified. Phases 6–8 remain pending explicit user approval.
+> **Execution Rule**: Phases 0, 1, 2, 3, 4, 5, 5.5, and 5.5B are complete and verified. Phases 6–8 remain pending explicit user approval.
 
 ## Phase 0: Critical Security Remediation & Bug Fixes (Pre-Feature Gate) — COMPLETE
 - [x] **SEC-01**: Enforced `g.auth_user`, fail-closed auth gate, explicit public endpoints, and owner/org/role checks in `backend/app.py` and `backend/middleware/auth.py`.

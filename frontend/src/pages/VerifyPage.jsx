@@ -5,6 +5,7 @@ import { api } from '../services/api'
 import { SplitMark } from '../components/SplitMark'
 import { ProgressButton } from '../components/MotionPrimitives'
 import { useMotionMode } from '../context/MotionContext'
+import { verifyEd25519InBrowser } from '../utils/ed25519Verify'
 
 export default function VerifyPage() {
   const { credentialId } = useParams()
@@ -13,6 +14,7 @@ export default function VerifyPage() {
   const [loading, setLoading] = useState(true)
   const [tamperJson, setTamperJson] = useState('')
   const [tamperResult, setTamperResult] = useState(null)
+  const [browserSigStatus, setBrowserSigStatus] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -38,6 +40,26 @@ export default function VerifyPage() {
       setTamperResult(res.data)
     } catch (err) {
       setTamperResult({ valid: false, status: 'malformed_credential', reason: err.message })
+    }
+  }
+
+  const handleBrowserVerify = async () => {
+    if (!result?.canonical_payload || !result?.signature) return
+    try {
+      const keysRes = await api.listPublicKeys()
+      const keyObj = (keysRes.data || []).find((k) => k.key_id === result.public_key_id) || keysRes.data?.[0]
+      if (!keyObj?.public_key_pem) {
+        setBrowserSigStatus({ supported: false, verified: false, reason: 'Issuer public key not found.' })
+        return
+      }
+      const check = await verifyEd25519InBrowser({
+        canonicalPayload: result.canonical_payload,
+        signatureB64: result.signature,
+        publicKeyPem: keyObj.public_key_pem,
+      })
+      setBrowserSigStatus(check)
+    } catch (err) {
+      setBrowserSigStatus({ supported: false, verified: false, reason: err.message })
     }
   }
 
@@ -99,11 +121,31 @@ export default function VerifyPage() {
               <div><div className="bb-label-caps">Issuer</div><div className="font-data">{result.issuer_id} ({result.public_key_id})</div></div>
               <div><div className="bb-label-caps">Evidence Count</div><div className="font-data">{result.evidence_count} confirmed records</div></div>
               <div><div className="bb-label-caps">Issued (UTC)</div><div className="font-data">{result.issued_at}</div></div>
+              {result.short_verification_code && (
+                <div><div className="bb-label-caps">Short Verification Code</div><div className="font-data">{result.short_verification_code}</div></div>
+              )}
             </div>
           ) : (
             <p className="text-sm text-[var(--bb-ink)]">
               {result?.reason || 'This credential could not be verified as valid and active.'}
             </p>
+          )}
+          {result?.canonical_payload && result?.signature && (
+            <div className="border-t border-[var(--bb-border)] pt-3 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={handleBrowserVerify} className="bb-btn-titanium px-3 py-1.5 text-xs cursor-pointer">
+                Verify Ed25519 in Browser (WebCrypto)
+              </button>
+              {browserSigStatus && (
+                <span className="font-data text-xs text-[var(--bb-ink-muted)]">
+                  {browserSigStatus.supported
+                    ? (browserSigStatus.verified ? 'Browser WebCrypto Ed25519: VALID' : 'Browser WebCrypto Ed25519: INVALID')
+                    : `Offline WebCrypto fallback: ${browserSigStatus.reason}`}
+                </span>
+              )}
+              <span className="text-[11px] text-[var(--bb-ink-subtle)]">
+                Offline verification checks cryptographic authenticity using the public key only; live revocation requires issuer registry access.
+              </span>
+            </div>
           )}
         </motion.div>
       )}

@@ -213,6 +213,27 @@ export const api = {
   getAccessibility: (learnerId) => apiRequest(`/innovations/accessibility/${learnerId}`),
   saveAccessibility: (learnerId, body) => apiRequest(`/innovations/accessibility/${learnerId}`, { method: 'PUT', body }),
 
+  // Phase 5.5B Games, Experiment Labs, Coverage & Innovations
+  listExperimentLabs: () => apiRequest('/journey/experiments'),
+  runExperimentLab: (labId, params) => apiRequest(`/journey/experiments/${labId}/run`, { method: 'POST', body: { params } }),
+  saveExperimentLab: (labId, learnerId, params) => apiRequest(`/journey/experiments/${labId}/save`, { method: 'POST', body: { learner_id: learnerId, params } }),
+  resetExperimentLab: (labId, learnerId) => apiRequest(`/journey/experiments/${labId}/reset?learner_id=${learnerId}`, { method: 'DELETE' }),
+  gameHistory: (learnerId) => apiRequest(`/journey/games/history/${learnerId}`),
+  resetGameHistory: (learnerId, gameId = '') => apiRequest(`/journey/games/history/${learnerId}${gameId ? `?game_id=${gameId}` : ''}`, { method: 'DELETE' }),
+  learningCoverageMatrix: () => apiRequest('/journey/coverage-matrix'),
+  reportBrokenResource: (resourceId, body) => apiRequest(`/journey/resources/${resourceId}/report-broken`, { method: 'POST', body }),
+  interviewPersonas: () => apiRequest('/interviews/personas'),
+  digitalTwin: (learnerId) => apiRequest(`/innovations/digital-twin/${learnerId}`),
+  careerPathOptimizer: (body) => apiRequest('/innovations/career-path-optimizer', { method: 'POST', body }),
+  skillTransferMap: (learnerId) => apiRequest(`/innovations/skill-transfer-map/${learnerId}`),
+  mistakeLibrary: (learnerId) => apiRequest(`/innovations/mistake-library/${learnerId}`),
+  confidenceProof: (learnerId) => apiRequest(`/innovations/confidence-proof/${learnerId}`),
+  explainRanking: (learnerId, roleId = '') => apiRequest(`/innovations/explain-ranking/${learnerId}${roleId ? `?role_id=${roleId}` : ''}`),
+  fairnessEvalLab: () => apiRequest('/innovations/fairness-eval-lab'),
+  atsExport: (recruiterId) => apiRequest(`/recruiters/${recruiterId}/ats-export`),
+  testWebhook: (recruiterId, eventType) => apiRequest(`/recruiters/${recruiterId}/webhooks/test`, { method: 'POST', body: { event_type: eventType } }),
+  discloseIdentity: (appId, rationale) => apiRequest(`/applications/${appId}/disclose-identity`, { method: 'POST', body: { rationale } }),
+
   // Notifications, Privacy & Monitoring
   notifications: (recipientId) => apiRequest(`/notifications?recipient_id=${recipientId}`),
   markNotificationRead: (id) => apiRequest(`/notifications/${id}/read`, { method: 'PATCH' }),

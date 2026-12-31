@@ -305,8 +305,17 @@ class DeterministicEvaluationProvider(AnswerEvaluationProvider):
 
         lang = _normalize_lang(language)
 
-        # 1. Objective item evaluation (MCQ, MSQ, Numerical, Output prediction)
-        if answer_key is not None and challenge_type in {"predict_output", "mcq", "msq", "numerical"}:
+        # 1. Objective item evaluation (MCQ, MSQ, Numerical, Slider, Parsons, Drag-and-Drop, Output prediction, Logic)
+        if answer_key is not None and challenge_type in {
+            "predict_output",
+            "mcq",
+            "msq",
+            "numerical",
+            "numerical_slider",
+            "parsons_ordering",
+            "drag_and_drop",
+            "logic_building",
+        }:
             score = 0
             is_correct = False
             if challenge_type == "msq":
@@ -317,7 +326,7 @@ class DeterministicEvaluationProvider(AnswerEvaluationProvider):
                     is_correct = True
                 elif user_set and user_set.issubset(key_set):
                     score = 2
-            elif challenge_type == "numerical":
+            elif challenge_type in {"numerical", "numerical_slider"}:
                 m_num = re.search(r"-?\d+(?:\.\d+)?", cleaned)
                 try:
                     tol = float((rubric or {}).get("numerical_tolerance", 0.25))
@@ -326,6 +335,16 @@ class DeterministicEvaluationProvider(AnswerEvaluationProvider):
                         is_correct = True
                 except ValueError:
                     is_correct = False
+            elif challenge_type in {"parsons_ordering", "drag_and_drop"}:
+                user_seq = [x.strip().upper() for x in re.split(r"[,;\s]+", cleaned) if x.strip()]
+                key_seq = [x.strip().upper() for x in re.split(r"[,;\s]+", str(answer_key)) if x.strip()]
+                if user_seq == key_seq:
+                    score = 4
+                    is_correct = True
+                elif user_seq and key_seq:
+                    matches = sum(1 for u, k in zip(user_seq, key_seq) if u == k)
+                    if matches >= max(2, len(key_seq) // 2):
+                        score = 2
             else:
                 norm_ans = " ".join(cleaned.lower().split())
                 norm_key = " ".join(str(answer_key).strip().lower().split())
@@ -514,7 +533,16 @@ class LLMEvaluationProvider(AnswerEvaluationProvider):
         answer_key: str | None = None,
     ) -> dict[str, Any]:
         # Objective items always use deterministic exact matching
-        if answer_key is not None and challenge_type in {"predict_output", "mcq", "msq", "numerical"}:
+        if answer_key is not None and challenge_type in {
+            "predict_output",
+            "mcq",
+            "msq",
+            "numerical",
+            "numerical_slider",
+            "parsons_ordering",
+            "drag_and_drop",
+            "logic_building",
+        }:
             return self.fallback.evaluate(
                 prompt=prompt, answer=answer, expected_evidence=expected_evidence,
                 difficulty=difficulty, rubric=rubric, language=language,

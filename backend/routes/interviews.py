@@ -829,3 +829,20 @@ def delete_interview_session(session_id: str):
             )
         )
         return {"data": {"deleted": True, "session_id": session_id}}
+
+
+@interviews_api.get("/interviews/personas")
+def list_interview_personas():
+    """Return available AI interviewer personas & voice/browser capability limitations."""
+    return {
+        "data": [
+            {"id": "friendly_mentor", "name": "Friendly Mentor", "style": "Supportive, step-by-step scaffolding, ideal for first-time practice."},
+            {"id": "rigorous_architect", "name": "Rigorous Architect", "style": "Deep edge-case, scalability, and tradeoff probing."},
+            {"id": "campus_panel", "name": "Campus Placement Panel", "style": "Balanced CS fundamentals, project defence, and clarity checks."},
+            {"id": "startup_founder", "name": "Startup Engineering Lead", "style": "Pragmatic shipping speed, debugging, and ownership focus."},
+        ],
+        "meta": {
+            "text_first_guaranteed": True,
+            "voice_limitations": "Optional Web Speech API STT/TTS depends on browser support (Chrome/Edge) and microphone permission; text mode is always available.",
+        },
+    }

@@ -516,3 +516,44 @@ def aggregate_skill_proficiency(scores: list[int], difficulties: list[float]) ->
         f"(weighted score {weighted_avg:.2f}/4.0, max difficulty {max_diff:.2f})."
     )
     return level, confidence, explanation
+
+
+def update_rasch_irt(
+    theta: float,
+    difficulty_b: float,
+    *,
+    observed_score: float,
+    cumulative_info: float = 0.25,
+) -> dict[str, Any]:
+    """
+    Optional Rasch 1PL Item Response Theory (IRT) ability update using Fisher information.
+
+    P(correct | theta, b) = 1 / (1 + exp(-(theta - b)))
+    Information I(theta) = P * (1 - P)
+    """
+    import math
+
+    observed = max(0.0, min(1.0, float(observed_score)))
+    p = 1.0 / (1.0 + math.exp(-max(-10.0, min(10.0, theta - difficulty_b))))
+    info = max(0.05, p * (1.0 - p))
+    new_info = max(0.1, float(cumulative_info) + info)
+    new_theta = max(-3.0, min(3.0, theta + (observed - p) / new_info))
+    se_theta = round(1.0 / math.sqrt(new_info), 4)
+    return {
+        "theta": round(new_theta, 4),
+        "se_theta": se_theta,
+        "cumulative_info": round(new_info, 4),
+        "expected_p": round(p, 4),
+        "confidence_stopping_met": se_theta <= 0.45,
+    }
+
+
+def should_stop_adaptive_irt(
+    se_theta: float,
+    items_answered: int,
+    *,
+    min_items: int = 3,
+    se_threshold: float = 0.45,
+) -> bool:
+    """Confidence-based adaptive stopping: stop once standard error drops below threshold after min_items."""
+    return items_answered >= min_items and float(se_theta) <= float(se_threshold)

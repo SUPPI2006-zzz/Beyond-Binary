@@ -158,8 +158,11 @@ def _compute_badges(
 
 @journey_api.get("/journey/games")
 def get_educational_games():
-    """Return all 6 original educational games prioritized against learner skill gaps."""
+    """Return all 14 educational games prioritized against learner skill gaps."""
     learner_id = request.args.get("learner_id")
+    difficulty = str(request.args.get("difficulty", "all")).strip().lower()
+    raw_seed = request.args.get("variant_seed")
+    variant_seed = int(raw_seed) if raw_seed is not None and str(raw_seed).strip().lstrip("-").isdigit() else None
     gaps: set[str] = set()
     if learner_id:
         _validate_learner(learner_id)
@@ -169,9 +172,48 @@ def get_educational_games():
                 pg = build_proof_graph(conn, learner_id=learner_id, target_role_id=learner["target_role"])
                 gaps = {b["skill_id"] for b in pg["blockers"]} | set(pg["summary"].get("unverified_claim_ids") or [])
     return {
-        "data": list_games_for_learner(gaps),
+        "data": list_games_for_learner(gaps, difficulty=difficulty, variant_seed=variant_seed),
         "meta": {"evidence_isolation_notice": "Educational games build practice fluency & XP only — never verified credentials."},
     }
+
+
+@journey_api.get("/journey/games/history/<learner_id>")
+def get_game_history(learner_id: str):
+    _validate_learner(learner_id)
+    with _engine().connect() as conn:
+        rows = [
+            {
+                "id": r["id"],
+                "game_id": r["target_id"],
+                "details": r["context_json"] or {},
+                "created_at": r["created_at"].isoformat() if hasattr(r["created_at"], "isoformat") else str(r["created_at"]),
+            }
+            for r in conn.execute(
+                select(db.admin_audit_logs)
+                .where(
+                    db.admin_audit_logs.c.actor_id == learner_id,
+                    db.admin_audit_logs.c.action == "GAME_ROUND_SUBMITTED",
+                )
+                .order_by(db.admin_audit_logs.c.created_at.desc())
+                .limit(50)
+            ).mappings()
+        ]
+        return {"data": rows}
+
+
+@journey_api.delete("/journey/games/history/<learner_id>")
+def reset_game_history(learner_id: str):
+    _validate_learner(learner_id)
+    game_id = request.args.get("game_id")
+    with _engine().begin() as conn:
+        q = db.admin_audit_logs.delete().where(
+            db.admin_audit_logs.c.actor_id == learner_id,
+            db.admin_audit_logs.c.action == "GAME_ROUND_SUBMITTED",
+        )
+        if game_id:
+            q = q.where(db.admin_audit_logs.c.target_id == game_id)
+        conn.execute(q)
+        return {"data": {"learner_id": learner_id, "game_id": game_id, "reset": True}}
 
 
 @journey_api.post("/journey/games/<game_id>/submit")
@@ -191,6 +233,17 @@ def submit_educational_game(game_id: str):
         learner = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
         if not learner:
             raise NotFound("Learner not found.")
+        conn.execute(
+            db.admin_audit_logs.insert().values(
+                id=f"AUD-{uuid.uuid4().hex[:12]}",
+                actor_id=learner_id,
+                action="GAME_ROUND_SUBMITTED",
+                target_id=game_id,
+                outcome="passed" if result["passed"] else "retry",
+                correlation_id=uuid.uuid4().hex[:12],
+                context_json={"round_id": round_id, "passed": result["passed"], "score": result["score"], "xp_awarded": result["xp_awarded"]},
+            )
+        )
         xp_gain = int(result["xp_awarded"])
         if xp_gain > 0:
             row = conn.execute(select(db.learner_engagement).where(db.learner_engagement.c.learner_id == learner_id)).mappings().one_or_none()
@@ -216,6 +269,140 @@ def submit_educational_game(game_id: str):
                     .values(xp=new_xp, league=_league_for_xp(new_xp), last_active_date=today)
                 )
         return {"data": result}
+
+
+@journey_api.get("/journey/experiments")
+def get_experiment_labs():
+    from backend.services.experiment_labs import list_experiment_labs
+    return {"data": list_experiment_labs()}
+
+
+@journey_api.post("/journey/experiments/<lab_id>/run")
+def run_experiment_lab_route(lab_id: str):
+    from backend.services.experiment_labs import run_experiment_lab
+    payload = request.get_json(silent=True) or {}
+    params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
+    try:
+        res = run_experiment_lab(lab_id, params)
+    except KeyError as exc:
+        raise NotFound(str(exc)) from exc
+    return {"data": res}
+
+
+@journey_api.post("/journey/experiments/<lab_id>/save")
+def save_experiment_lab_route(lab_id: str):
+    from backend.services.experiment_labs import run_experiment_lab
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner(payload.get("learner_id"))
+    params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
+    try:
+        res = run_experiment_lab(lab_id, params)
+    except KeyError as exc:
+        raise NotFound(str(exc)) from exc
+    with _engine().begin() as conn:
+        log_id = f"EXP-{uuid.uuid4().hex[:12]}"
+        conn.execute(
+            db.admin_audit_logs.insert().values(
+                id=log_id,
+                actor_id=learner_id,
+                action="EXPERIMENT_SAVED",
+                target_id=lab_id,
+                outcome="saved",
+                correlation_id=uuid.uuid4().hex[:12],
+                context_json=res,
+            )
+        )
+        return {"data": {"saved_id": log_id, **res}}, 201
+
+
+@journey_api.delete("/journey/experiments/<lab_id>/reset")
+def reset_experiment_lab_route(lab_id: str):
+    from backend.services.experiment_labs import LABS_BY_ID
+    if lab_id not in LABS_BY_ID:
+        raise NotFound("Experiment lab not found.")
+    learner_id = request.args.get("learner_id")
+    if learner_id:
+        _validate_learner(learner_id)
+        with _engine().begin() as conn:
+            conn.execute(
+                db.admin_audit_logs.delete().where(
+                    db.admin_audit_logs.c.actor_id == learner_id,
+                    db.admin_audit_logs.c.action == "EXPERIMENT_SAVED",
+                    db.admin_audit_logs.c.target_id == lab_id,
+                )
+            )
+    return {"data": {"lab_id": lab_id, "default_params": LABS_BY_ID[lab_id]["default_params"], "reset": True}}
+
+
+@journey_api.get("/journey/coverage-matrix")
+def get_learning_coverage_matrix():
+    """Audit all 32 skills & 13 tracks for learning notes, worked examples, labs, resources & checkpoints."""
+    with _engine().connect() as conn:
+        _ensure_default_modules(conn)
+        skills = list(conn.execute(select(db.skills).order_by(db.skills.c.id)).mappings())
+        resources = list(conn.execute(select(db.resources)).mappings())
+        modules = [_enrich_module_row(dict(r)) for r in conn.execute(select(db.learning_modules)).mappings()]
+        res_by_skill: dict[str, int] = {}
+        for r in resources:
+            res_by_skill[r["skill_id"]] = res_by_skill.get(r["skill_id"], 0) + 1
+        mods_by_skill: dict[str, list[dict[str, Any]]] = {}
+        for m in modules:
+            mods_by_skill.setdefault(m["skill_id"], []).append(m)
+
+        matrix = []
+        for s in skills:
+            sid = s["id"]
+            s_mods = mods_by_skill.get(sid, [])
+            has_notes = any(bool(m.get("concept_notes") or m.get("description")) for m in s_mods)
+            has_examples = any(bool(m.get("worked_example")) for m in s_mods)
+            has_labs = any(bool(m.get("virtual_lab")) for m in s_mods)
+            has_checkpoints = any(bool(m.get("checkpoint")) for m in s_mods)
+            res_cnt = res_by_skill.get(sid, 0)
+            matrix.append({
+                "skill_id": sid,
+                "skill_name": s["name"],
+                "category": s["category"],
+                "modules_count": len(s_mods),
+                "resources_count": res_cnt,
+                "has_learning_notes": has_notes or res_cnt > 0,
+                "has_worked_examples": has_examples,
+                "has_interactive_labs": has_labs,
+                "has_checkpoints": has_checkpoints,
+                "coverage_status": "full" if (s_mods and res_cnt > 0) else ("resource_backed" if res_cnt > 0 else "gap"),
+            })
+        return {
+            "data": {
+                "skills_total": len(matrix),
+                "skills_with_resources": sum(1 for x in matrix if x["resources_count"] > 0),
+                "skills_with_interactive_modules": sum(1 for x in matrix if x["modules_count"] > 0),
+                "tracks_covered": len({m.get("track_id") or m.get("path_id") or m.get("track_name") for m in PHASE3_CURRICULUM_MODULES}),
+                "matrix": matrix,
+            }
+        }
+
+
+@journey_api.post("/journey/resources/<resource_id>/report-broken")
+def report_broken_resource(resource_id: str):
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner(payload.get("learner_id"))
+    reason = str(payload.get("reason", "Broken or inaccessible link")).strip()[:500]
+    with _engine().begin() as conn:
+        res = conn.execute(select(db.resources).where(db.resources.c.id == resource_id)).mappings().one_or_none()
+        if res is None:
+            raise NotFound("Learning resource not found.")
+        rep_id = f"BRK-{uuid.uuid4().hex[:12]}"
+        conn.execute(
+            db.admin_audit_logs.insert().values(
+                id=rep_id,
+                actor_id=learner_id,
+                action="RESOURCE_BROKEN_REPORTED",
+                target_id=resource_id,
+                outcome="reported",
+                correlation_id=uuid.uuid4().hex[:12],
+                context_json={"reason": reason, "url": res.get("url")},
+            )
+        )
+        return {"data": {"report_id": rep_id, "resource_id": resource_id, "status": "reported", "reason": reason}}, 201
 
 
 @journey_api.get("/journey/modules")

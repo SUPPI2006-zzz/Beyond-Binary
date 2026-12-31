@@ -29,7 +29,7 @@ def test_educational_games_scoring_and_strict_evidence_isolation(app):
     games_res = client.get("/api/journey/games?learner_id=L002")
     assert games_res.status_code == 200
     games = games_res.json["data"]
-    assert len(games) == 6
+    assert len(games) >= 13
 
     # Submit MCQ logic game + static Python bug-hunt game
     logic = client.post("/api/journey/games/GAME-LOGIC-CIRCUIT/submit", json={"learner_id": "L002", "round_id": "R1", "answer": "1"})

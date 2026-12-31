@@ -912,3 +912,91 @@ def get_learner_recruitment_inbox(learner_id: str):
                 "applications": items,
             }
         }
+
+
+@recruitment_pro_api.get("/recruiters/<recruiter_id>/ats-export")
+def export_ats_compatible(recruiter_id: str):
+    """Export ATS-compatible candidate & pipeline summary for authorized recruiter."""
+    _validate_recruiter(recruiter_id)
+    with _engine().connect() as conn:
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                select(
+                    db.job_applications.c.id.label("application_id"),
+                    db.job_applications.c.posting_id,
+                    db.postings.c.title.label("job_title"),
+                    db.job_applications.c.learner_id,
+                    db.job_applications.c.status,
+                )
+                .select_from(db.job_applications.join(db.postings, db.job_applications.c.posting_id == db.postings.c.id))
+                .where(db.postings.c.recruiter_id == recruiter_id)
+            ).mappings()
+        ]
+        return {
+            "data": {
+                "schema_version": "beyond-binary-ats-v1",
+                "recruiter_id": recruiter_id,
+                "records_count": len(rows),
+                "candidates": rows,
+            }
+        }
+
+
+@recruitment_pro_api.post("/recruiters/<recruiter_id>/webhooks/test")
+def test_signed_recruitment_webhook(recruiter_id: str):
+    """Generate HMAC-SHA256 signed recruitment webhook payload & external adapter readiness preview."""
+    import hashlib
+    import hmac
+    import json
+
+    _validate_recruiter(recruiter_id)
+    payload = request.get_json(silent=True) or {}
+    event_type = str(payload.get("event_type", "candidate.stage_changed")).strip()
+    body_str = json.dumps({"event": event_type, "recruiter_id": recruiter_id, "sample": True}, sort_keys=True)
+    sig = hmac.new(b"beyond-binary-webhook-demo-secret", body_str.encode("utf-8"), hashlib.sha256).hexdigest()
+    return {
+        "data": {
+            "recruiter_id": recruiter_id,
+            "event_type": event_type,
+            "signature_header": f"sha256={sig}",
+            "signed_payload": body_str,
+            "delivery_mode": "local_signed_preview",
+            "external_adapters": {"email_smtp": "configured_externally", "slack_webhook": "configured_externally"},
+        }
+    }
+
+
+@recruitment_pro_api.post("/applications/<application_id>/disclose-identity")
+def disclose_candidate_identity(application_id: str):
+    """Audited authorized identity disclosure out of blind-review mode."""
+    payload = request.get_json(silent=True) or {}
+    rationale = str(payload.get("rationale", "")).strip()
+    if not rationale:
+        raise BadRequest("rationale is required for audited identity disclosure.")
+    with _engine().begin() as conn:
+        app_row = _get_application_or_404(conn, application_id, access_mode="recruiter")
+        learner = conn.execute(
+            select(db.learners.c.id, db.learners.c.name, db.learners.c.institution)
+            .where(db.learners.c.id == app_row["learner_id"])
+        ).mappings().one_or_none()
+        conn.execute(
+            db.admin_audit_logs.insert().values(
+                id=f"AUD-{uuid.uuid4().hex[:12]}",
+                actor_id=app_row["recruiter_id"],
+                action="disclose_candidate_identity",
+                target_id=application_id,
+                outcome="disclosed",
+                correlation_id=uuid.uuid4().hex[:12],
+                context_json={"learner_id": app_row["learner_id"], "rationale": rationale[:300]},
+            )
+        )
+        return {
+            "data": {
+                "application_id": application_id,
+                "learner_id": app_row["learner_id"],
+                "name": learner["name"] if learner else app_row["learner_id"],
+                "institution": learner["institution"] if learner else None,
+                "audit_logged": True,
+            }
+        }

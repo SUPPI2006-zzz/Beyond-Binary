@@ -31,12 +31,12 @@
 
 ---
 
-## 3. Verified Results Through Phase 5.5 (Measured After Final Edits)
-- **Backend (`pytest backend/tests -v -rs`)**: **96 passed, 0 failed, 0 skipped**, including `test_phase5_5_expansion.py` (`2`), `test_phase5_recruitment_placement.py` (`4`), `test_phase4_innovations.py` (`7`), `test_phase3_learning_interviews.py` (`6`), `test_phase2_assessments_integrity.py` (`4`), `test_phase1_claims_hardening.py` (`5`), `test_v2_security_rbac.py` (`3`), and all 9 existing suites (`65`).
+## 3. Verified Results Through Phase 5.5B (Measured After Final Edits)
+- **Backend (`pytest backend/tests -v -rs`)**: **99 passed, 0 failed, 0 skipped**, including `test_phase5_5b_closure.py` (`3`), `test_phase5_5_expansion.py` (`2`), `test_phase5_recruitment_placement.py` (`4`), `test_phase4_innovations.py` (`7`), `test_phase3_learning_interviews.py` (`6`), `test_phase2_assessments_integrity.py` (`4`), `test_phase1_claims_hardening.py` (`5`), `test_v2_security_rbac.py` (`3`), and all 9 existing suites (`65`).
 - **Frontend ESLint (`npm run lint`)**: **0 errors, 0 warnings**.
-- **Frontend Vitest (`npm test`)**: **10 test files passed (10), 29 passed, 0 failed, 0 skipped**, **0 React `act(...)` warnings** (`foundation` 5, `stage8b` 2, `v2_pages` 5, `phase0_security` 2, `phase1_claims_ui` 2, `phase2_assessments_ui` 2, `phase3_learning_ui` 3, `phase4_innovations_ui` 3, `phase5_recruitment_ui` 3, `phase5_5_expansion_ui` 2).
-- **Frontend Production Build (`npm run build`)**: **Succeeded** (`9.48s`; `GamesPage` `7.61 kB`, `PrivacyPage` `8.30 kB`, `RecruiterPage` `28.68 kB`, `LearnerPage` `26.70 kB`, `PlacementPage` `9.25 kB`, `index` `110.61 kB` / `32.98 kB` gzipped).
-- **Playwright E2E (`npx playwright test --timeout=60000 --workers=1`)**: **7 passed, 0 failed, 0 skipped** (`1.3m`), covering `smoke.spec.mjs`, `phase1_claims.spec.mjs`, `phase2_assessments.spec.mjs`, `phase3_learning.spec.mjs`, `phase4_innovations.spec.mjs`, `phase5_recruitment.spec.mjs`, and `phase5_5_expansion.spec.mjs`.
+- **Frontend Vitest (`npm test`)**: **11 test files passed (11), 31 passed, 0 failed, 0 skipped**, **0 React `act(...)` warnings** (`foundation` 5, `stage8b` 2, `v2_pages` 5, `phase0_security` 2, `phase1_claims_ui` 2, `phase2_assessments_ui` 2, `phase3_learning_ui` 3, `phase4_innovations_ui` 3, `phase5_recruitment_ui` 3, `phase5_5_expansion_ui` 2, `phase5_5b_closure_ui` 2).
+- **Frontend Production Build (`npm run build`)**: **Succeeded** (`20.88s`; `GamesPage` `15.06 kB`, `VerifyPage` `7.88 kB`, `PrivacyPage` `8.30 kB`, `RecruiterPage` `28.68 kB`, `LearnerPage` `26.70 kB`, `PlacementPage` `9.25 kB`, `index` `111.99 kB` / `33.35 kB` gzipped).
+- **Playwright E2E (`npx playwright test --timeout=60000 --workers=1`)**: **7 passed, 0 failed, 0 skipped** (`1.4m`), covering `smoke.spec.mjs`, `phase1_claims.spec.mjs`, `phase2_assessments.spec.mjs`, `phase3_learning.spec.mjs`, `phase4_innovations.spec.mjs`, `phase5_recruitment.spec.mjs`, and `phase5_5_expansion.spec.mjs`.
 - **Competitive Benchmarks (`backend/scripts/benchmark_v2.py`, `n=20`)**:
   - `build_proof_graph (DAG + DFS + Topo + Freshness)`: `median=4.301ms`, `p95=5.036ms`
   - `simulate_career_readiness (8 roles + Greedy Scheduler)`: `median=2.733ms`, `p95=4.216ms`

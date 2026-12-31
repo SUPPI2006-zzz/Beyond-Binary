@@ -228,19 +228,34 @@ def get_credential_qr(credential_id: str):
 
 @credentials_api.get("/verify/<credential_id>")
 def verify_credential_public(credential_id: str):
-    _validate_credential_id(credential_id)
+    short_m = re.fullmatch(r"BB-([0-9A-Fa-f]{8})", credential_id or "")
+    if not short_m:
+        _validate_credential_id(credential_id)
     with _engine().begin() as conn:
         trusted = _trusted_keys(conn)
-        row = conn.execute(
-            select(db.credentials, db.learners.c.is_mock)
-            .select_from(db.credentials.join(db.learners, db.credentials.c.learner_id == db.learners.c.id))
-            .where(db.credentials.c.id == credential_id)
-        ).mappings().one_or_none()
+        if short_m:
+            prefix = f"CRED-{short_m.group(1).lower()}"
+            row = conn.execute(
+                select(db.credentials, db.learners.c.is_mock)
+                .select_from(db.credentials.join(db.learners, db.credentials.c.learner_id == db.learners.c.id))
+                .where(db.credentials.c.id.like(f"{prefix}%"))
+            ).mappings().first()
+        else:
+            row = conn.execute(
+                select(db.credentials, db.learners.c.is_mock)
+                .select_from(db.credentials.join(db.learners, db.credentials.c.learner_id == db.learners.c.id))
+                .where(db.credentials.c.id == credential_id)
+            ).mappings().one_or_none()
         if row is None or not row["is_mock"] or not row["public_share_enabled"]:
             return {"data": {"valid": False, "status": "not_registered", "credential_id": credential_id}}, 404
 
         submitted = {**dict(row["signed_payload"]), "signature": row["signature"]}
         result = verify_submitted_credential(conn, submitted, trusted_keys=trusted)
+        import json as _json
+        cid = row["id"]
+        result["short_verification_code"] = f"BB-{cid.replace('CRED-', '')[:8].upper()}"
+        result["canonical_payload"] = _json.dumps(dict(row["signed_payload"]), sort_keys=True, separators=(",", ":"))
+        result["signature"] = row["signature"]
         return {"data": result}
 
 

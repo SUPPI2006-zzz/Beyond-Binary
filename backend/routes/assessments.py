@@ -180,6 +180,10 @@ def _public_challenge(
         "question_format": active_ch.get("question_format") or active_ch["challenge_type"],
         "domain": active_ch.get("domain"),
         "options": active_ch.get("options"),
+        "parsons_blocks": active_ch.get("parsons_blocks"),
+        "slider_min": active_ch.get("slider_min"),
+        "slider_max": active_ch.get("slider_max"),
+        "slider_step": active_ch.get("slider_step"),
         "difficulty": active_ch["difficulty"],
         "difficulty_tier": active_ch["difficulty_tier"],
         "prompt": prompt,
@@ -1159,3 +1163,68 @@ def preview_assessment_schedule():
         state = initialize_session_state(required_skill_ids=req_skills, resume_claimed_ids=set(), existing_evidence=ev, prereq_rank=prereq_rank)
         _, by_skill = _load_pool(conn)
         return {"data": build_assessment_schedule(state["skill_states"], by_skill, time_budget_minutes=time_budget, prereq_rank=prereq_rank)}
+
+
+@assessments_api.post("/assessments/irt-estimate")
+def estimate_rasch_irt_ability():
+    """Optional Rasch 1PL IRT ability estimation & confidence-based stopping check."""
+    from backend.algorithms.adaptive_engine import should_stop_adaptive_irt, update_rasch_irt
+
+    payload = request.get_json(silent=True) or {}
+    responses = payload.get("responses") or []
+    if not isinstance(responses, list):
+        raise BadRequest("responses list is required.")
+    theta = float(payload.get("initial_theta", 0.0))
+    info = 0.25
+    se_theta = 2.0
+    history = []
+    for idx, r in enumerate(responses, start=1):
+        b = float(r.get("difficulty", 0.0))
+        obs = float(r.get("observed_score", 1.0 if r.get("correct") else 0.0))
+        step = update_rasch_irt(theta, b, observed_score=obs, cumulative_info=info)
+        theta = step["theta"]
+        info = step["cumulative_info"]
+        se_theta = step["se_theta"]
+        history.append({"step": idx, **step})
+    stop = should_stop_adaptive_irt(se_theta, len(responses))
+    return {
+        "data": {
+            "theta": theta,
+            "se_theta": se_theta,
+            "items_answered": len(responses),
+            "confidence_stopping_recommended": stop,
+            "history": history,
+        }
+    }
+
+
+@assessments_api.get("/assessments/<session_id>/follow-up")
+def get_evidence_aware_followup(session_id: str):
+    """Generate an evidence-aware follow-up probe for the weakest or lowest-confidence item in the session."""
+    _validate_session_id(session_id)
+    with _engine().connect() as conn:
+        sess = conn.execute(select(db.sessions).where(db.sessions.c.id == session_id)).mappings().one_or_none()
+        if sess is None:
+            raise NotFound("Assessment session not found.")
+        enforce_learner_ownership(sess["learner_id"])
+        attempts = list(
+            conn.execute(
+                select(db.attempts.c.score, db.assignments.c.skill_id, db.assignments.c.challenge_id)
+                .select_from(db.attempts.join(db.assignments, db.attempts.c.assignment_id == db.assignments.c.id))
+                .where(db.attempts.c.session_id == session_id)
+                .order_by(db.attempts.c.score.asc())
+            ).mappings()
+        )
+        weakest = attempts[0] if attempts else None
+        skill_id = weakest["skill_id"] if weakest else "S01"
+        return {
+            "data": {
+                "session_id": session_id,
+                "target_skill_id": skill_id,
+                "trigger_score": weakest["score"] if weakest else None,
+                "follow_up_prompt": (
+                    f"Explain the edge cases, time/space complexity, and failure handling for your {skill_id} solution."
+                ),
+                "evidence_anchor": f"Session {session_id} item {weakest['challenge_id'] if weakest else 'initial'}",
+            }
+        }

@@ -464,3 +464,43 @@ def get_claims_integrity_audit(learner_id: str):
                 "overall_integrity_healthy": all_receipts_valid and len(expired_or_rejected_arts) == 0,
             }
         }
+
+
+@claims_api.post("/claims/verify/github-ownership")
+def post_verify_github_ownership():
+    """Consent-based GitHub account ownership linking, fork analysis & cross-learner duplicate indicator."""
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner(payload.get("learner_id"))
+    if not payload.get("external_consent_granted"):
+        raise Forbidden("Explicit external_consent_granted=true is required before linking GitHub account ownership.")
+    github_handle = str(payload.get("github_handle", "")).strip().lstrip("@")
+    repo_url = str(payload.get("repo_url", "")).strip()
+    is_fork = bool(payload.get("is_fork", False))
+    parent_repo = str(payload.get("parent_repo", "")).strip() or None
+    authored_commits = max(0, int(payload.get("authored_commits", 0)))
+    total_commits = max(1, int(payload.get("total_commits", max(1, authored_commits))))
+    if not github_handle or not repo_url:
+        raise BadRequest("github_handle and repo_url are required.")
+
+    orig_ratio = round(min(1.0, authored_commits / total_commits), 3)
+    from sqlalchemy import func
+    with _engine().connect() as conn:
+        _require_mock_learner(conn, learner_id)
+        other_reuse = conn.execute(
+            select(func.count())
+            .select_from(db.verification_artifacts)
+            .where(db.verification_artifacts.c.source_url == repo_url, db.verification_artifacts.c.learner_id != learner_id)
+        ).scalar_one()
+    return {
+        "data": {
+            "learner_id": learner_id,
+            "github_handle": github_handle,
+            "repo_url": repo_url,
+            "ownership_linked": True,
+            "is_fork": is_fork,
+            "parent_repo": parent_repo,
+            "original_contribution_ratio": orig_ratio,
+            "duplicate_url_other_learners": int(other_reuse or 0),
+            "integrity_note": "Fork or reuse signals trigger human review only — never automatic dishonesty penalties.",
+        }
+    }
