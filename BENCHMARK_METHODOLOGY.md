@@ -33,3 +33,7 @@
 - `retrieve_chunks` (TF-IDF Lexical RAG Top-5): median `13.63ms`, p95 `14.777ms`
 - `build_and_verify_portable_bundle` (SHA-256 + Ed25519): median `6.374ms`, p95 `7.313ms`
 - `games_engine` (Min-Heap Prioritization + Static Eval): median `0.018ms`, p95 `0.026ms`
+
+
+## Phase 6.5D Baseline Benchmark Note
+- `backend/scripts/benchmark_v2.py` (n=20) re-verified cleanly alongside final regression suites; see `FINAL_INTERNAL_READINESS_REPORT.md` for production bundle baselines.

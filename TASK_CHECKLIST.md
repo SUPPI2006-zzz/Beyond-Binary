@@ -91,3 +91,12 @@
 - [x] Mounted `ExtendedInnovationsPanel` on `ProofGraphPage.jsx` and added Parsons ordering + numerical slider controls on `AssessmentPage.jsx`.
 - [x] Created `EXTERNAL_INTEGRATION_CHECKLIST.md` & `RAG_EVALUATION_REPORT.md`.
 - [x] Full verification passed: `pytest` 105/105, `eslint` clean, `vitest` 36/36 (14 files), `vite build` clean, Playwright E2E 10/10.
+
+
+## Phase 6.5D — Final Internal Verification & Feature Freeze
+- [x] Added versioned SQLite/PostgreSQL-compatible `apply_migrations` (`backend/models/migrations.py`) + `schema_migrations` table.
+- [x] Added `X-Idempotency-Key` server-side deduplication to `POST /api/journey/modules/<module_id>/complete`.
+- [x] Verified end-to-end Learner, Recruitment, and Placement workflows, 14 games, 8 labs, and impossible-workload trade-off warnings (`backend/tests/test_phase6_5d_freeze.py`).
+- [x] Captured pre-Phase-7 visual, Solar System, Dark/Light, Responsive, and Vite production bundle baselines (`frontend/e2e/phase6_5d_baseline.spec.mjs`).
+- [x] Created `FINAL_INTERNAL_READINESS_REPORT.md` and expanded `EXTERNAL_INTEGRATION_CHECKLIST.md` to all 11 external dependencies.
+- [x] Frozen functional architecture for Phase 7 UI/UX transformation.

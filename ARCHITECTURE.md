@@ -63,3 +63,8 @@ Beyond Binary 2.0 is a modular, privacy-first, evidence-backed skill verificatio
    - Document/image uploads validate size (`5 MB`), extensions, executable signatures (`MZ`, `ELF`, `<?php`, `<script`, shebang), image magic bytes, and neutralize prompt-injection directives (`sanitize_untrusted_text`) without executing uploaded artifacts or repository code.
 3. **Claims Never Equal Verified Competence**: Self-reported resumes, uploaded/extracted certificates, GitHub popularity/commits alone, and `learner_engagement` (XP/streaks/posts) never promote a learner's verified proficiency level or Ed25519 credential eligibility.
 4. **AI vs Human Review Separation**: AI-generated Project Defence reports (`ai_generated: true`) store human reviewer annotations (`human_review`) separately under `require_admin_or_issuer_token()`.
+
+
+## Phase 6.5D Architecture Freeze
+- Added `backend/models/migrations.py` (`apply_migrations` + `schema_migrations` table) for idempotent SQLite/PostgreSQL schema versioning.
+- Functional API contracts, DSA modules, RAG retrieval, and 3D Solar System are frozen ahead of Phase 7 UI/UX transformation.

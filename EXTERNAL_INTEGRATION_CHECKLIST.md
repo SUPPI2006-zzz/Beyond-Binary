@@ -1,12 +1,17 @@
 # Beyond Binary 2.0 — External Integration Checklist (Phase 8 Readiness)
 
-This document lists every capability that relies on external infrastructure, API keys, or third-party services outside the self-contained local sandbox. All local fallbacks are fully functional, deterministic, and clearly labeled in both API responses and UI.
+All external dependencies have deterministic local fallbacks that are clearly labeled in API responses and UI. No secrets or private keys are committed to the repository.
 
-| Capability | Current Local Behavior | External Requirement for Live Mode | Target Phase |
-|---|---|---|---|
-| **Isolated Multi-Language Code Execution** (Python, C, C++, Java, JS, SQL) | Deterministic static AST/syntax/complexity/SQL analysis (`execution_mode: "static_analysis"`) — never executes untrusted code on the host | Ephemeral Docker/Firecracker sandbox runner with CPU, memory, timeout, and network isolation (`SANDBOX_RUNNER_URL`) | Phase 8 |
-| **Live LLM & Semantic Embeddings** | Deterministic TF-IDF + cosine + RRF lexical/structural fallback (`retrieval_mode: "lexical_tfidf_fallback"`, `generation_mode: "deterministic_grounded"`) | `GEMINI_API_KEY` or `OPENAI_API_KEY` in environment (never committed) | Phase 8 |
-| **GitHub OAuth & Live Repo API** | Local repository manifest parser + GitHub URL validator + SSRF guard | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, optional `GITHUB_TOKEN` | Phase 8 |
-| **External Certificate Issuer Verification** | Ed25519 signature verification + duplicate/expiry/revocation checks + human reviewer queue | Third-party issuer verification APIs (Credly / Coursera / AWS) | Phase 8 |
-| **Push Notifications & External Webhooks** | In-app notification center + HMAC-SHA256 signed webhook preview + persisted delivery/retry logs | Live VAPID keys (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`), SMTP/Slack webhook endpoints | Phase 8 |
-| **Android APK Signing & Play Store Release** | Trusted Web Activity (TWA) project config + manifest + offline fallback | Android SDK / JDK keystore signing & Play Console release | Phase 8 |
+| # | Dependency | Current Status | Required Software / Credentials | Configuration & Verification | Known Limitations |
+|---|---|---|---|---|---|
+| 1 | **Gemini & OpenAI LLMs** | Fallback (`deterministic_grounded`) | `GEMINI_API_KEY` or `OPENAI_API_KEY`, `AI_PROVIDER` | Set env var; verify `GET /api/chat/status` reports `configured: true` | Offline mode uses grounded templates instead of generative synthesis |
+| 2 | **Embedding Providers** | Fallback (`lexical_tfidf_fallback`) | `GEMINI_EMBEDDING_MODEL` / `OPENAI_EMBEDDING_MODEL` + API key | Set env var; run `backend/scripts/ingest_rag.py` and check `retrieval_mode` | Dense vector cosine skipped when API key is unset |
+| 3 | **Neon PostgreSQL** | Compatible (`DATABASE_URL` SQLAlchemy) | `DATABASE_URL=postgresql://...`, `psycopg2-binary` | Run `backend/scripts/setup_neon.py` and `apply_migrations(engine)` | Local tests run on isolated SQLite files |
+| 4 | **Tesseract OCR** | Capability-detected (`GET /api/resumes/ocr-capabilities`) | `tesseract` binary + `pytesseract` / `pdf2image` | Install Tesseract on host PATH; upload scanned image resume | Scanned image OCR degrades gracefully with manual edit/retry when binary is absent |
+| 5 | **GitHub OAuth & Live API** | Local manifest + SSRF-safe URL check | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, optional `GITHUB_TOKEN` | Configure OAuth callback & token; verify `/api/claims/verify/github` | Private repos & live contributor graphs require authorized token |
+| 6 | **External Certificate Verification** | Ed25519 + human review queue | Third-party issuer APIs (Credly / Coursera / AWS) | Configure issuer webhook/API adapter; verify status transitions | Unverified external links remain `pending` / `unverifiable` until reviewed |
+| 7 | **Isolated Code Execution** | Static AST/SQL analysis (`static_analysis`) | Ephemeral Docker / Firecracker runner (`SANDBOX_RUNNER_URL`) | Provision isolated container runner with CPU/mem/net limits; never run on host | Live stdout/stderr execution disabled until sandbox runner is attached |
+| 8 | **Email & Push Notifications** | In-app notifications + HMAC webhook preview/logs | `SMTP_HOST`/`SMTP_USER`/`SMTP_PASS`, `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` | Configure SMTP/VAPID env vars; test `POST /api/recruiters/<id>/webhooks/test` | Local mode logs signed payloads without external network delivery |
+| 9 | **Android SDK** | TWA project config prepared | Android SDK Platform 34+, `sdkmanager` | Install Android SDK; open `android-twa/` wrapper | Not built into APK inside web sandbox |
+| 10 | **JDK** | Required for TWA Gradle build | OpenJDK 17+ (`JAVA_HOME`) | Install JDK 17 and verify `java -version` | Required only for Android APK packaging |
+| 11 | **Android Signing** | Config template only | Release `.jks` keystore + Play Console credentials | Generate upload keystore (`keytool`) outside repo; sign release AAB/APK | Never commit `.jks` or keystore passwords |

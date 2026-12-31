@@ -574,6 +574,19 @@ def complete_learning_module(module_id: str):
     if action == "complete" and not (submission or code or lab_inputs):
         raise BadRequest("submission_text is required.")
 
+    idemp_key = (request.headers.get("X-Idempotency-Key") or "").strip()[:100]
+    if idemp_key:
+        with _engine().connect() as conn:
+            prev = conn.execute(
+                select(db.admin_audit_logs).where(
+                    db.admin_audit_logs.c.actor_id == learner_id,
+                    db.admin_audit_logs.c.action == "IDEMPOTENCY_MODULE",
+                    db.admin_audit_logs.c.target_id == idemp_key,
+                )
+            ).mappings().one_or_none()
+            if prev is not None:
+                return {"data": {**(prev["context_json"] or {}), "idempotent_replay": True}}
+
     with _engine().begin() as conn:
         _ensure_default_modules(conn)
         raw_mod = conn.execute(select(db.learning_modules).where(db.learning_modules.c.id == module_id)).mappings().one_or_none()
@@ -680,22 +693,33 @@ def complete_learning_module(module_id: str):
                 )
             )
 
-        return {
-            "data": {
-                "learner_id": learner_id,
-                "module_id": module_id,
-                "status": "completed",
-                "score": score,
-                "passed": eval_res.get("passed"),
-                "execution_mode": eval_res.get("execution_mode"),
-                "host_code_executed": False,
-                "checks": eval_res.get("checks", []),
-                "feedback": eval_res.get("feedback", []),
-                "matched_concepts": len(eval_res.get("matched_concepts", [])) or len(eval_res.get("checks", [])),
-                "attempts_count": len(attempts),
-                "next_step_note": "Module practice recorded. Take or re-run practical assessment to earn verified Proof Graph evidence.",
-            }
+        resp_data = {
+            "learner_id": learner_id,
+            "module_id": module_id,
+            "status": "completed",
+            "score": score,
+            "passed": eval_res.get("passed"),
+            "execution_mode": eval_res.get("execution_mode"),
+            "host_code_executed": False,
+            "checks": eval_res.get("checks", []),
+            "feedback": eval_res.get("feedback", []),
+            "matched_concepts": len(eval_res.get("matched_concepts", [])) or len(eval_res.get("checks", [])),
+            "attempts_count": len(attempts),
+            "next_step_note": "Module practice recorded. Take or re-run practical assessment to earn verified Proof Graph evidence.",
         }
+        if idemp_key:
+            conn.execute(
+                db.admin_audit_logs.insert().values(
+                    id=f"IDM-{uuid.uuid4().hex[:10]}",
+                    actor_id=learner_id,
+                    action="IDEMPOTENCY_MODULE",
+                    target_id=idemp_key,
+                    outcome="recorded",
+                    correlation_id=uuid.uuid4().hex[:12],
+                    context_json=resp_data,
+                )
+            )
+        return {"data": resp_data}
 
 
 @journey_api.get("/journey/<learner_id>/planner")

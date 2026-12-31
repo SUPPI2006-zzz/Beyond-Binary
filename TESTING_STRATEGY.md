@@ -62,3 +62,12 @@ Every push and pull request to `main` runs without error-swallowing (`|| echo` r
 - **Frontend (`vitest run`)**: 14 test files, 36 tests passed, 0 failed.
 - **Production Build (`vite build`)**: Built 3331 modules cleanly in 16.70s.
 - **End-to-End (`playwright test --workers=1`)**: 10/10 specs passed against isolated scratch SQLite DB + threaded Flask + Vite preview.
+
+
+## Phase 6.5D Final Internal Freeze Verification
+- **Backend (`pytest backend/tests -v -rs`)**: 109 passed, 0 failed, 0 skipped (96.27s).
+- **Frontend (`eslint src`)**: 0 errors, 0 warnings.
+- **Frontend (`vitest run`)**: 14 test files, 36 tests passed, 0 failed.
+- **Production Build (`vite build`)**: 3331 modules built in 42.47s (`index.js` 121.19 kB / 36.13 kB gzip).
+- **Playwright E2E + Baseline (`npx playwright test --workers=1`)**: 11/11 specs passed (1.3m).
+- **Dependency & Secret Audit**: `pip check` clean; zero hardcoded secrets.

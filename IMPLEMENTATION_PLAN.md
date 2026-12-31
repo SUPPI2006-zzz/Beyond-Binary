@@ -49,3 +49,9 @@
 - **Idempotency & DB Reliability**: Server-side `X-Idempotency-Key` deduplication on game submissions; verified fresh DB initialization, schema upgrade, and SQLite backup/restore integrity.
 - **UI Wiring**: Mounted `ExtendedInnovationsPanel` on `ProofGraphPage.jsx` and added Parsons ordering + numerical slider controls to `AssessmentPage.jsx`.
 - **Verified Counts**: Backend `pytest` **105 passed**, Frontend `eslint` **0 errors**, Frontend `vitest` **36/36 passed (14 files)**, Vite production build **succeeded**, Playwright E2E **10/10 passed**.
+
+
+## Phase 6.5D — Final Internal Verification & Functional Architecture Freeze
+- **Status**: **FROZEN & READY FOR PHASE 7**.
+- Added `backend/models/migrations.py` (`apply_migrations` with `schema_migrations`), module-completion `X-Idempotency-Key` deduplication, `backend/tests/test_phase6_5d_freeze.py`, and `frontend/e2e/phase6_5d_baseline.spec.mjs`.
+- Verified **109/109** `pytest`, **36/36** `vitest`, **0** `eslint` errors, clean `vite build` (3331 modules), **11/11** Playwright E2E + baseline specs, and zero exposed secrets.

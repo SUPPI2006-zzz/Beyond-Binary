@@ -75,3 +75,7 @@
 | **7. Reviewer Calibration System** | **Fully implemented (Phase 2)** | Standardized 0–4 rubrics, reference responses, inter-rater agreement %, discrepancy detection, human adjudication & `AdminPage.jsx` dashboard. |
 | **8. Portable Proof Bundle** | **Partially implemented** | Printable HTML dossier scheduled for Phase 4. |
 | **9. Accessibility-First Assessment Engine** | **Fully implemented (Phase 2)** | `AssessmentPage.jsx` quick bar (1.0x–2.0x timer, font size selector, screen-reader chunks, `en`/`kn`/`hi`, low-bandwidth mode) without rubric dilution. |
+
+
+## Phase 6.5D Freeze Status
+- Internal parity gaps closed; remaining external infrastructure dependencies (Docker sandbox, live LLM/Embeddings, OAuth/SMTP, signed Android APK) are tracked in `EXTERNAL_INTEGRATION_CHECKLIST.md` for Phase 8.

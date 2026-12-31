@@ -24,3 +24,7 @@
 
 ## Phase 6.5C Update
 - Closed internal parity gaps on hybrid RAG (query rewriting, RRF, private doc isolation, SSE streaming, token/cost summary), opaque HMAC-SHA256 blind recruitment aliases (`BLIND-<8 hex>`), persisted webhook delivery logs + retry, server-side idempotency, and UI wiring for all 18 original innovations and Parsons/slider assessment items.
+
+
+## Phase 6.5D Freeze Note
+- All 18 original innovations, 14 games, 8 experiment laboratories, AI Career Mentor, hybrid RAG, blind recruitment (`BLIND-*`), and offline idempotency are verified end-to-end (109 backend tests, 36 frontend tests, 11 Playwright E2E specs).
