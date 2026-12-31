@@ -5,6 +5,9 @@ import { ArrowRight, CheckCircle2, ChevronDown, Compass, Globe2, Layers, ShieldC
 import { SplitMark } from '../components/SplitMark'
 import { SegmentedMeter } from '../components/MotionPrimitives'
 import { StorytellingShowcase } from '../components/StorytellingShowcase'
+import { ClipWipeManifesto, StaggeredWordReveal, TickerSentenceFlow } from '../components/arctic/ArcticTextMotions'
+import { ScrollChapterBand } from '../components/arctic/ArcticScrollStages'
+import { ArcticCardSwap } from '../components/arctic/ArcticArtifacts'
 import { useMotionMode } from '../context/MotionContext'
 import { useLowBandwidth } from '../context/LowBandwidthContext'
 import { useAuth } from '../context/AuthContext'
@@ -398,6 +401,42 @@ export default function LandingFoundation() {
               <SegmentedMeter value={0} max={4} state="missing" label="Missing evidence specimen" />
             </div>
           </div>
+        </section>
+
+        {/* Phase 7 Arctic Intelligence Editorial Stages (below preserved Solar System) */}
+        <section className="py-10 border-t border-[var(--bb-border)] space-y-10">
+          <ClipWipeManifesto text="Every verified skill is earned through practical evidence—never self-reported claims or engagement points." />
+
+          <TickerSentenceFlow />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-5 space-y-3">
+              <div className="bb-label-caps">Arctic Proof Pillars</div>
+              <h3 className="font-editorial text-2xl md:text-3xl font-bold text-[var(--bb-ink)]">
+                <StaggeredWordReveal text="Three-layer proof from practice to employment." />
+              </h3>
+              <p className="text-sm text-[var(--bb-ink-muted)]">
+                Hover to pause or click any card to cycle through Beyond Binary&apos;s evidence-first workflow.
+              </p>
+            </div>
+            <div className="lg:col-span-7">
+              <ArcticCardSwap
+                cards={[
+                  { id: 'c1', badge: 'PILLAR 01', title: 'Claim-to-Evidence Hardening', body: 'GitHub manifests, portfolio artifacts, and project defence isolate self-reported claims from verified proof.', footer: 'Proof Graph · DFS & Topological Sort' },
+                  { id: 'c2', badge: 'PILLAR 02', title: 'Rasch IRT & Role Simulations', body: 'Adaptive assessments, Parsons ordering, and static coding analysis adapt to skill gaps without exposing answer keys.', footer: 'Explainable Rubric + Confidence Band' },
+                  { id: 'c3', badge: 'PILLAR 03', title: 'Blind Recruitment & Passports', body: 'HMAC-SHA256 blind aliases and Ed25519-signed Skill Passports keep hiring fair and independently verifiable.', footer: 'Zero XP Bias · Human Review Preserved' },
+                ]}
+              />
+            </div>
+          </div>
+
+          <ScrollChapterBand
+            chapters={[
+              { id: 'ch1', title: 'Assess & Calibrate', body: 'Adaptive challenges and bilingual interviews measure real problem-solving depth.' },
+              { id: 'ch2', title: 'Mint & Monitor Freshness', body: 'Ed25519 credentials and Proof Freshness Engine track evidence validity over time.' },
+              { id: 'ch3', title: 'Match & Place Fairly', body: 'Blind ranking and consent-gated placement dashboards connect proven talent to roles.' },
+            ]}
+          />
         </section>
       </div>
     </div>

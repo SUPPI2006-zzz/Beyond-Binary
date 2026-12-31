@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Mic, Volume2, VolumeX, MessageSquare, Pause, Play, Trash2, History } from 'lucide-react'
 import { api } from '../services/api'
+import { ArcticTubesBackground } from '../components/arctic/ArcticWebGLBackdrops'
 
 const INTERVIEW_TYPES = [
   ['technical', 'Technical'],
@@ -193,13 +194,13 @@ export default function InterviewPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8 space-y-8">
-      <div className="border-b border-[var(--bb-border)] pb-6">
-        <div className="bb-label-caps">Module 3 · Text-First Multilingual AI Interviews</div>
+      <ArcticTubesBackground className="p-6">
+        <div className="bb-label-caps">Module 3 · Text-First Multilingual AI Interviews · Click Backdrop to Cycle Palette</div>
         <h1 className="font-editorial text-4xl md:text-5xl font-semibold mt-1">Evidence-Anchored AI Interview</h1>
         <p className="mt-2 text-sm text-[var(--bb-ink-muted)] max-w-2xl">
           Text-first multilingual interviews (English, Kannada, Hindi) anchored in your Proof Graph, resume claims, artifacts, and Hybrid RAG context — with optional consent-based voice, Binary Avatar, pause/resume, and explainable reports.
         </p>
-      </div>
+      </ArcticTubesBackground>
 
       {/* Interview Configuration */}
       <div className="bb-dossier-card p-5 space-y-4">

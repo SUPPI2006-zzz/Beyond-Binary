@@ -25,3 +25,12 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
     dispatchEvent: () => false,
   })
 }
+
+if (typeof globalThis.IntersectionObserver === 'undefined') {
+  globalThis.IntersectionObserver = class IntersectionObserver {
+    constructor(cb) { this.cb = cb }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}

@@ -3,6 +3,8 @@ import { api } from '../services/api'
 import { SkillPassportCard } from '../components/SkillPassportCard'
 import { SplitMark } from '../components/SplitMark'
 import { ProgressButton } from '../components/MotionPrimitives'
+import { PrintedArtifactStage } from '../components/arctic/ArcticArtifacts'
+import { ArcticCircularGallery } from '../components/arctic/ArcticWebGLBackdrops'
 
 export default function PassportPage() {
   const [learnerId, setLearnerId] = useState('L050')
@@ -271,6 +273,25 @@ export default function PassportPage() {
           ))}
         </div>
       </section>
+
+      <PrintedArtifactStage
+        lotId={passport?.verified_credentials?.[0]?.credential_id || 'RCP-2026-8841'}
+        credentialName={passport?.verified_credentials?.[0]?.skill_name || 'Verified Backend Systems'}
+        resultText="Ed25519 Signed · Active"
+      />
+
+      <ArcticCircularGallery
+        items={(passport?.verified_credentials?.length ? passport.verified_credentials : [
+          { credential_id: 'CRED-SQL', skill_name: 'Relational SQL & Indexing', issuer_id: 'Beyond Binary Authority', status: 'active' },
+          { credential_id: 'CRED-PY', skill_name: 'Python Systems & APIs', issuer_id: 'Beyond Binary Authority', status: 'active' },
+          { credential_id: 'CRED-DSA', skill_name: 'Graphs & Topological Sort', issuer_id: 'Beyond Binary Authority', status: 'active' },
+        ]).map((c) => ({
+          id: c.credential_id,
+          tag: c.credential_id,
+          title: c.skill_name,
+          subtitle: `${c.issuer_id || 'Beyond Binary'} · ${c.status || 'active'}`,
+        }))}
+      />
     </div>
   )
 }

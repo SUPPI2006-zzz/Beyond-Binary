@@ -82,6 +82,15 @@ export function MotionProvider({ children }) {
 
 export function useMotionMode() {
   const ctx = useContext(MotionContext)
-  if (!ctx) throw new Error('useMotionMode must be used inside MotionProvider')
+  if (!ctx) {
+    return {
+      mode: 'standard',
+      setMode: () => {},
+      resetMode: () => {},
+      prefersReduced: false,
+      hasOverride: false,
+      config: MOTION_MATRIX.standard,
+    }
+  }
   return ctx
 }

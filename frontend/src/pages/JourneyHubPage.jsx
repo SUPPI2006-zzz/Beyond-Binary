@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { api } from '../services/api'
 import { OfflineLearningPanel } from '../components/OfflineLearningPanel'
+import { MeasuredHorizontalRail, ScrollJourneyLine } from '../components/arctic/ArcticScrollStages'
 
 function splitCsv(raw) {
   return String(raw || '')
@@ -1119,6 +1120,19 @@ export default function JourneyHubPage() {
           )}
         </div>
       </section>
+
+      <ScrollJourneyLine />
+
+      <MeasuredHorizontalRail
+        title="13-Track Claim-to-Evidence Progression Rail"
+        items={(progress?.modules || []).slice(0, 8).map((m, idx) => ({
+          id: m.module_id || idx,
+          tag: `${m.track_id || 'TRACK'} · ${m.difficulty || 'core'}`,
+          title: m.title,
+          summary: m.summary || 'Practical laboratory & competency checkpoint.',
+          meta: m.status === 'completed' ? 'Completed' : 'Ready to Practice',
+        }))}
+      />
 
       <OfflineLearningPanel learnerId={learnerId} modules={progress?.modules || []} />
     </div>

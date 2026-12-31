@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FlaskConical, Gamepad2, Lightbulb, RotateCcw, ShieldAlert, Sparkles } from 'lucide-react'
 import { api } from '../services/api'
+import { TextPressure } from '../components/arctic/ArcticTextMotions'
 
 export default function GamesPage() {
   const [learnerId, setLearnerId] = useState('L050')
@@ -151,6 +152,9 @@ export default function GamesPage() {
       <div className="border-b border-[var(--bb-border)] pb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="bb-label-caps">Phase 5.5B · Educational Game Arcade & Experiment Labs</div>
+          <div className="mt-1 font-editorial text-xl md:text-2xl tracking-wider text-[var(--bb-cobalt-text)]">
+            <TextPressure text="ARCTIC ARCADE" />
+          </div>
           <h1 className="font-editorial text-4xl md:text-5xl font-semibold mt-1 inline-flex items-center gap-3">
             <Gamepad2 className="h-8 w-8 text-[var(--bb-cobalt-text)]" aria-hidden="true" />
             Interactive Skill Games Studio

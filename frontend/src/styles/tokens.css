@@ -397,3 +397,25 @@ body {
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
 }
+
+
+@keyframes bb-ticker {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.bb-aurora-surface {
+  background-image:
+    radial-gradient(600px 260px at 15% 0%, rgba(79, 70, 229, 0.08), transparent 70%),
+    radial-gradient(500px 240px at 88% 100%, rgba(15, 118, 110, 0.07), transparent 70%);
+}
+
+[data-theme="dark"] .bb-aurora-surface {
+  background-image:
+    radial-gradient(620px 280px at 15% 0%, rgba(129, 140, 248, 0.16), transparent 70%),
+    radial-gradient(520px 260px at 88% 100%, rgba(45, 212, 191, 0.12), transparent 70%);
+}

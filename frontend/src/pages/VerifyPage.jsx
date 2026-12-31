@@ -6,6 +6,8 @@ import { SplitMark } from '../components/SplitMark'
 import { ProgressButton } from '../components/MotionPrimitives'
 import { useMotionMode } from '../context/MotionContext'
 import { verifyEd25519InBrowser } from '../utils/ed25519Verify'
+import { BlurLetterReveal } from '../components/arctic/ArcticTextMotions'
+import { CinematicHeroLockup } from '../components/arctic/ArcticScrollStages'
 
 export default function VerifyPage() {
   const { credentialId } = useParams()
@@ -69,8 +71,13 @@ export default function VerifyPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 md:px-8 space-y-8">
       <div className="border-b border-[var(--bb-border)] pb-5">
-        <div className="bb-label-caps">Section 05B · Independent Public Verifier</div>
-        <h1 className="font-editorial text-4xl font-semibold mt-1">Credential Verification</h1>
+        <CinematicHeroLockup
+          eyebrow="Section 05B · Independent Public Verifier"
+          title="Ed25519 Proof Verifier"
+        />
+        <h1 className="font-editorial text-3xl font-semibold mt-2">
+          <BlurLetterReveal text="Credential Verification" />
+        </h1>
         <div className="font-data text-xs text-[var(--bb-ink-subtle)] mt-1">ID: {credentialId}</div>
       </div>
 

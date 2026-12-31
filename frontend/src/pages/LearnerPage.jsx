@@ -8,6 +8,7 @@ import { ProgressButton, SegmentedMeter, SkeletonSwap } from '../components/Moti
 import { SquashToggle, HoldToConfirmButton } from '../components/InteractiveControls'
 import { useMotionMode } from '../context/MotionContext'
 import { motion } from 'motion/react'
+import { StackingCardsDeck } from '../components/arctic/ArcticScrollStages'
 
 const SAMPLE_RESUME = `Summary
 Junior Python developer focused on clean backend APIs and SQL databases.
@@ -666,6 +667,17 @@ export default function LearnerPage() {
             ))}
           </div>
         )}
+      </section>
+
+      <section className="space-y-3">
+        <div className="bb-label-caps">Sticky Evidence Milestones · Scroll Deck</div>
+        <StackingCardsDeck
+          cards={[
+            { id: 'd1', badge: 'Stage 01', title: 'Resume Claim Extraction', meta: 'Unverified', body: 'Normalized skills and duplicate detection prepare claims for practical verification.' },
+            { id: 'd2', badge: 'Stage 02', title: 'Adaptive Assessment & Labs', meta: 'Provisional -> Confirmed', body: 'Rasch IRT, Parsons code ordering, and virtual laboratories test applied problem-solving.' },
+            { id: 'd3', badge: 'Stage 03', title: 'Signed Skill Passport', meta: 'Ed25519 Verified', body: 'Immutable Evidence Receipts and Proof Freshness tracking back every issued credential.' },
+          ]}
+        />
       </section>
     </div>
   )
