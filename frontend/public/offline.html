@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Offline · Beyond Binary 2.0</title>
+    <style>
+      body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display: grid; place-items: center; min-height: 100vh; padding: 1.5rem; }
+      .card { max-width: 28rem; border: 1px solid #334155; border-radius: 8px; padding: 1.75rem; background: #1e293b; }
+      h1 { margin: 0 0 0.75rem; font-size: 1.5rem; }
+      p { margin: 0 0 1rem; color: #cbd5e1; line-height: 1.5; font-size: 0.95rem; }
+      .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+      a, button { padding: 0.6rem 1rem; border-radius: 4px; border: 1px solid #475569; background: #3b82f6; color: #fff; text-decoration: none; font-size: 0.875rem; cursor: pointer; }
+      a.secondary { background: transparent; color: #e2e8f0; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>You are currently offline</h1>
+      <p>Beyond Binary 2.0 cannot reach the network right now. Your queued learning updates are preserved locally and will replay automatically when connectivity returns.</p>
+      <div class="actions">
+        <button type="button" onclick="window.location.reload()">Retry Connection</button>
+        <a class="secondary" href="/journey">Open Offline Learning Hub</a>
+      </div>
+    </main>
+  </body>
+</html>

@@ -62,7 +62,17 @@ export function AppShell() {
   const { theme, toggleTheme } = useTheme()
   const { mode, setMode, config, prefersReduced } = useMotionMode()
   const { isAuthenticated, user, role, learnerId, recruiterId, officerId, signOut } = useAuth()
-  const { lowBandwidth, toggleLowBandwidth, isOnline, offlineQueue } = useLowBandwidth()
+  const {
+    experienceMode,
+    lowBandwidth,
+    toggleLowBandwidth,
+    isOnline,
+    offlineQueue,
+    swUpdateAvailable,
+    applySwUpdate,
+    canInstallPwa,
+    promptInstallPwa,
+  } = useLowBandwidth()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifs, setNotifs] = useState([])
@@ -158,11 +168,29 @@ export function AppShell() {
                 <WifiOff className="h-3 w-3" aria-hidden="true" /> Offline ({offlineQueue.length})
               </span>
             )}
+            {canInstallPwa && (
+              <button
+                type="button"
+                onClick={() => void promptInstallPwa()}
+                className="hidden sm:inline-flex items-center gap-1 rounded-[4px] border border-[var(--bb-cobalt)] bg-[var(--bb-cobalt)] px-2 py-1 text-[11px] font-data text-white cursor-pointer"
+              >
+                Install App
+              </button>
+            )}
+            {swUpdateAvailable && (
+              <button
+                type="button"
+                onClick={() => { applySwUpdate(); window.location.reload() }}
+                className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--bb-lime)] bg-[var(--bb-lime)] px-2 py-1 text-[11px] font-data text-[var(--bb-lime-on)] cursor-pointer"
+              >
+                Update Ready
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleLowBandwidth}
-              title="Toggle Low-Bandwidth Mode"
-              aria-label="Toggle Low-Bandwidth Mode"
+              title={`Experience Mode: ${experienceMode} (Click to cycle Full / Balanced / Lite)`}
+              aria-label="Cycle Experience Bandwidth Mode"
               aria-pressed={lowBandwidth}
               className={`hidden md:inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-[11px] font-data whitespace-nowrap cursor-pointer ${
                 lowBandwidth
@@ -171,7 +199,9 @@ export function AppShell() {
               }`}
             >
               <Zap className="h-3 w-3" aria-hidden="true" />
-              <span className="hidden xl:inline">{lowBandwidth ? 'Lite Net' : 'Std Net'}</span>
+              <span className="hidden xl:inline">
+                {experienceMode === 'lite' ? 'Lite Mode' : experienceMode === 'balanced' ? 'Balanced' : 'Full Mode'}
+              </span>
             </button>
             <button
               type="button"

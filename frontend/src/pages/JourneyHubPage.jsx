@@ -15,6 +15,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { api } from '../services/api'
+import { OfflineLearningPanel } from '../components/OfflineLearningPanel'
 
 function splitCsv(raw) {
   return String(raw || '')
@@ -1118,6 +1119,8 @@ export default function JourneyHubPage() {
           )}
         </div>
       </section>
+
+      <OfflineLearningPanel learnerId={learnerId} modules={progress?.modules || []} />
     </div>
   )
 }

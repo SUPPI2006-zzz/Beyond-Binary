@@ -1,0 +1,24 @@
+{
+  "packageId": "com.beyondbinary.app",
+  "host": "beyond-binary.example.com",
+  "name": "Beyond Binary 2.0",
+  "launcherName": "Beyond Binary",
+  "display": "standalone",
+  "themeColor": "#1E3A8A",
+  "navigationColor": "#0F172A",
+  "backgroundColor": "#0F172A",
+  "startUrl": "/",
+  "iconUrl": "https://beyond-binary.example.com/icons/icon.svg",
+  "maskableIconUrl": "https://beyond-binary.example.com/icons/icon-maskable.svg",
+  "enableNotifications": false,
+  "shortcuts": [
+    { "name": "Journey", "shortName": "Journey", "url": "/journey" },
+    { "name": "Assessments", "shortName": "Assess", "url": "/assessment" },
+    { "name": "Passport", "shortName": "Passport", "url": "/passport" }
+  ],
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": { "enabled": false }
+  },
+  "buildStatus": "unbuilt_configuration_only_requires_jdk17_and_android_sdk"
+}

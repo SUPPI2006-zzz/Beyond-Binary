@@ -1,18 +1,54 @@
 {
+  "id": "/",
   "name": "Beyond Binary 2.0 — Evidence-First Skill Platform",
   "short_name": "Beyond Binary",
   "description": "Ability beyond credentials. Proof Graph, Ed25519 Skill Passports, Multilingual AI Assessments, and Blind-Safe Recruitment.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "background_color": "#0F172A",
-  "theme_color": "#4F46E5",
+  "theme_color": "#1E3A8A",
   "orientation": "any",
+  "categories": ["education", "productivity", "business"],
   "icons": [
     {
       "src": "/icons/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Learning Journey & Offline Hub",
+      "short_name": "Journey",
+      "url": "/journey",
+      "icons": [{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Adaptive Assessments",
+      "short_name": "Assess",
+      "url": "/assessment",
+      "icons": [{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Skill Games & Labs",
+      "short_name": "Games",
+      "url": "/games",
+      "icons": [{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Digital Skill Passport",
+      "short_name": "Passport",
+      "url": "/passport",
+      "icons": [{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
     }
   ]
 }
