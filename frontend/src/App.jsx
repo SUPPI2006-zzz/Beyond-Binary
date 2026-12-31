@@ -10,6 +10,7 @@ const LandingFoundation = lazy(() => import('./pages/LandingFoundation'))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 const LearnerPage = lazy(() => import('./pages/LearnerPage'))
 const JourneyHubPage = lazy(() => import('./pages/JourneyHubPage'))
+const GamesPage = lazy(() => import('./pages/GamesPage'))
 const AssessmentPage = lazy(() => import('./pages/AssessmentPage'))
 const InterviewPage = lazy(() => import('./pages/InterviewPage'))
 const RoadmapPage = lazy(() => import('./pages/RoadmapPage'))
@@ -63,6 +64,7 @@ export default function App() {
                     <Route path="/onboarding" element={<RoleGuard allow="learner"><OnboardingPage /></RoleGuard>} />
                     <Route path="/learner" element={<RoleGuard allow="learner"><LearnerPage /></RoleGuard>} />
                     <Route path="/journey" element={<RoleGuard allow="learner"><JourneyHubPage /></RoleGuard>} />
+                    <Route path="/games" element={<RoleGuard allow="learner"><GamesPage /></RoleGuard>} />
                     <Route path="/assessment" element={<RoleGuard allow="learner"><AssessmentPage /></RoleGuard>} />
                     <Route path="/interviews" element={<RoleGuard allow="learner"><InterviewPage /></RoleGuard>} />
                     <Route path="/roadmap" element={<RoleGuard allow="learner"><RoadmapPage /></RoleGuard>} />

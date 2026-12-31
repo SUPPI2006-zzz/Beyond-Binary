@@ -19,6 +19,7 @@ from backend.scripts.seed import seed
 from backend.scripts.seed_recruitment import seed_recruitment
 from backend.scripts.seed_v2 import seed_v2_demo
 from backend.services.crypto_keys import load_or_init_issuer_key
+from backend.services.games_engine import evaluate_game_submission, list_games_for_learner
 from backend.services.portable_bundle import build_portable_proof_bundle, verify_portable_bundle
 from backend.services.rag_retrieval import retrieve_chunks
 
@@ -59,6 +60,7 @@ def main() -> int:
                 _bench("prioritize_freshness_queue (Min-Heap)", lambda: prioritize_freshness_queue({"S01": {"estimated_level": 2}, "S05": {"estimated_level": 1}})),
                 _bench("retrieve_chunks (TF-IDF Lexical RAG Top-5)", lambda: retrieve_chunks(conn, query="Python SQL Proof Graph Evidence Receipt", top_k=5)),
                 _bench("build_and_verify_portable_bundle (SHA-256 + Ed25519)", lambda: verify_portable_bundle(conn, build_portable_proof_bundle(conn, learner_id="L050", trusted_keys=trusted_keys), trusted_keys=trusted_keys)),
+                _bench("games_engine (Min-Heap Prioritization + Static Eval)", lambda: (list_games_for_learner({"S07", "S05"}), evaluate_game_submission("GAME-LOGIC-CIRCUIT", round_id="R1", answer="1"))),
             ]
         engine.dispose()
 

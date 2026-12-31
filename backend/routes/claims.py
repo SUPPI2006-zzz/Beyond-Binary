@@ -428,3 +428,39 @@ def patch_review_project_defence(defence_id: str):
         except ValueError as exc:
             raise BadRequest(str(exc)) from exc
         return {"data": res}
+
+
+@claims_api.get("/claims/integrity-audit/<learner_id>")
+def get_claims_integrity_audit(learner_id: str):
+    """Batch consistency & integrity check across resume claims, artifacts, SHA-256 receipts & credentials."""
+    _validate_learner(learner_id)
+    from backend.services.evidence_receipts import list_learner_receipts
+
+    with _engine().connect() as conn:
+        _require_mock_learner(conn, learner_id)
+        cl_summary = classify_learner_claims(conn, learner_id)
+        receipts = list_learner_receipts(conn, learner_id, limit=100)
+        creds = list(
+            conn.execute(
+                select(db.credentials.c.id, db.credentials.c.skill_id, db.verification.c.revoked)
+                .select_from(db.credentials.join(db.verification, db.credentials.c.id == db.verification.c.credential_id))
+                .where(db.credentials.c.learner_id == learner_id)
+            ).mappings()
+        )
+        all_receipts_valid = all(r["integrity_valid"] for r in receipts)
+        expired_or_rejected_arts = [
+            a for a in cl_summary.get("artifacts", [])
+            if a.get("verification_status") in {"expired", "rejected", "contested"}
+        ]
+        return {
+            "data": {
+                "learner_id": learner_id,
+                "receipts_checked": len(receipts),
+                "all_receipts_sha256_valid": all_receipts_valid,
+                "active_credentials_count": sum(1 for c in creds if not c["revoked"]),
+                "revoked_credentials_count": sum(1 for c in creds if c["revoked"]),
+                "artifacts_count": len(cl_summary.get("artifacts", [])),
+                "artifacts_needing_attention": len(expired_or_rejected_arts),
+                "overall_integrity_healthy": all_receipts_valid and len(expired_or_rejected_arts) == 0,
+            }
+        }

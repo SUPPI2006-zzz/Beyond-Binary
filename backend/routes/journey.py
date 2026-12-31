@@ -16,6 +16,7 @@ from backend.algorithms.proof_graph import build_proof_graph
 from backend.middleware.auth import enforce_learner_ownership
 from backend.models import schema as db
 from backend.routes.onboarding import LEARNING_PATHS
+from backend.services.games_engine import evaluate_game_submission, list_games_for_learner
 from backend.services.learning_catalog import (
     LearningResourceIndex,
     PATH_TITLE_BY_ID,
@@ -27,6 +28,7 @@ from backend.services.learning_catalog import (
 journey_api = Blueprint("journey", __name__, url_prefix="/api")
 
 _LEARNER_RE = re.compile(r"L[0-9]{3}")
+_DEFAULT_MODULES = PHASE3_CURRICULUM_MODULES
 _CATALOG_BY_ID: dict[str, dict[str, Any]] = {m["id"]: m for m in PHASE3_CURRICULUM_MODULES}
 _RESOURCE_INDEX = LearningResourceIndex(PHASE3_CURRICULUM_MODULES)
 
@@ -152,6 +154,68 @@ def _compute_badges(
             "earned": community_posts_count >= 1,
         },
     ]
+
+
+@journey_api.get("/journey/games")
+def get_educational_games():
+    """Return all 6 original educational games prioritized against learner skill gaps."""
+    learner_id = request.args.get("learner_id")
+    gaps: set[str] = set()
+    if learner_id:
+        _validate_learner(learner_id)
+        with _engine().connect() as conn:
+            learner = conn.execute(select(db.learners).where(db.learners.c.id == learner_id)).mappings().one_or_none()
+            if learner:
+                pg = build_proof_graph(conn, learner_id=learner_id, target_role_id=learner["target_role"])
+                gaps = {b["skill_id"] for b in pg["blockers"]} | set(pg["summary"].get("unverified_claim_ids") or [])
+    return {
+        "data": list_games_for_learner(gaps),
+        "meta": {"evidence_isolation_notice": "Educational games build practice fluency & XP only — never verified credentials."},
+    }
+
+
+@journey_api.post("/journey/games/<game_id>/submit")
+def submit_educational_game(game_id: str):
+    """Score a game round deterministically and award isolated practice XP without altering skills."""
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner(payload.get("learner_id"))
+    round_id = str(payload.get("round_id", "R1")).strip()
+    answer = str(payload.get("answer", "")).strip()
+
+    try:
+        result = evaluate_game_submission(game_id, round_id=round_id, answer=answer)
+    except KeyError as exc:
+        raise NotFound(str(exc)) from exc
+
+    with _engine().begin() as conn:
+        learner = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
+        if not learner:
+            raise NotFound("Learner not found.")
+        xp_gain = int(result["xp_awarded"])
+        if xp_gain > 0:
+            row = conn.execute(select(db.learner_engagement).where(db.learner_engagement.c.learner_id == learner_id)).mappings().one_or_none()
+            today = datetime.now(timezone.utc).date().isoformat()
+            if row is None:
+                conn.execute(
+                    db.learner_engagement.insert().values(
+                        id=f"ENG-{uuid.uuid4().hex[:12]}",
+                        learner_id=learner_id,
+                        xp=xp_gain,
+                        current_streak_days=1,
+                        longest_streak_days=1,
+                        league=_league_for_xp(xp_gain),
+                        last_active_date=today,
+                        opt_in_leaderboard=False,
+                    )
+                )
+            else:
+                new_xp = int(row["xp"]) + xp_gain
+                conn.execute(
+                    db.learner_engagement.update()
+                    .where(db.learner_engagement.c.id == row["id"])
+                    .values(xp=new_xp, league=_league_for_xp(new_xp), last_active_date=today)
+                )
+        return {"data": result}
 
 
 @journey_api.get("/journey/modules")

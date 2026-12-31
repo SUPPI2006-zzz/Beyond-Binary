@@ -136,7 +136,9 @@ export const api = {
   submitAppeal: (body) => apiRequest('/integrity/appeals', { method: 'POST', body }),
   resolveAppeal: (appealId, body) => apiRequest(`/integrity/appeals/${appealId}`, { method: 'PATCH', body }),
 
-  // Unified Learner Journey & Strictly Isolated Engagement
+  // Unified Learner Journey, Educational Games & Strictly Isolated Engagement
+  journeyGames: (learnerId = '') => apiRequest(`/journey/games${learnerId ? `?learner_id=${learnerId}` : ''}`),
+  submitGame: (gameId, body) => apiRequest(`/journey/games/${gameId}/submit`, { method: 'POST', body }),
   journeyNextAction: (learnerId) => apiRequest(`/journey/${learnerId}/next-action`),
   journeyPlanner: (learnerId, weeklyHours = 6) => apiRequest(`/journey/${learnerId}/planner?weekly_hours=${weeklyHours}`),
   journeyModules: (params = '') => apiRequest(`/journey/modules${params ? `?${params}` : ''}`),
@@ -197,6 +199,10 @@ export const api = {
   createRoleChallenge: (body) => apiRequest('/innovations/role-challenge-studio', { method: 'POST', body }),
   updateRoleChallenge: (challengeId, body) => apiRequest(`/innovations/role-challenge-studio/${challengeId}`, { method: 'PATCH', body }),
   reviewRoleChallenge: (challengeId, body) => apiRequest(`/innovations/role-challenge-studio/${challengeId}/review`, { method: 'POST', body }),
+  freshnessForecast: (learnerId) => apiRequest(`/innovations/freshness-forecast/${learnerId}`),
+  resolveProofConflicts: (learnerId) => apiRequest(`/innovations/proof-graph/${learnerId}/resolve-conflict`, { method: 'POST' }),
+  claimsIntegrityAudit: (learnerId) => apiRequest(`/claims/integrity-audit/${learnerId}`),
+  privacyAudit: (learnerId) => apiRequest(`/privacy/audit/${learnerId}`),
   proofFreshness: (learnerId) => apiRequest(`/innovations/proof-freshness/${learnerId}`),
   reviewerCalibration: (params = '') => apiRequest(`/innovations/reviewer-calibration${params ? `?${params}` : ''}`),
   submitCalibration: (body) => apiRequest('/innovations/reviewer-calibration', { method: 'POST', body }),

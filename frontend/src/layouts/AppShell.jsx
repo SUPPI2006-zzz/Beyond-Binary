@@ -49,6 +49,7 @@ const PRIMARY_NAV_ITEMS = [
 
 const SUITE_NAV_ITEMS = [
   { to: '/journey', label: 'Journey Hub & Labs', short: 'Journey', icon: Compass, roles: 'learner' },
+  { to: '/games', label: 'Skill Games Studio', short: 'Games', icon: Zap, roles: 'learner' },
   { to: '/interviews', label: 'AI Interview', short: 'Interview', icon: Mic, roles: 'learner' },
   { to: '/proof-graph', label: 'Proof Graph & Simulator', short: 'Graph', icon: GitBranch, roles: 'all' },
   { to: '/placement', label: 'Placement Officer', short: 'Campus', icon: GraduationCap, roles: 'all' },

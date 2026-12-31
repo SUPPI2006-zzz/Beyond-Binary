@@ -16,13 +16,19 @@ export default function PrivacyPage() {
     preferred_language: 'en',
   })
   const [identity, setIdentity] = useState(null)
+  const [privacyAudit, setPrivacyAudit] = useState(null)
   const [msg, setMsg] = useState(null)
 
   useEffect(() => {
-    Promise.all([api.getAccessibility(learnerId), api.getIdentityCheck(learnerId)])
-      .then(([aRes, iRes]) => {
+    Promise.all([
+      api.getAccessibility(learnerId),
+      api.getIdentityCheck(learnerId),
+      api.privacyAudit(learnerId).catch(() => ({ data: null })),
+    ])
+      .then(([aRes, iRes, pRes]) => {
         if (aRes.data) setAcc(aRes.data)
         setIdentity(iRes.data)
+        if (pRes?.data && !Array.isArray(pRes.data)) setPrivacyAudit(pRes.data)
       })
       .catch(() => {})
   }, [learnerId])
@@ -161,6 +167,19 @@ export default function PrivacyPage() {
           </div>
         </div>
       </section>
+
+      {privacyAudit && (
+        <section className="bb-dossier-card p-5 space-y-2 text-xs">
+          <div className="bb-label-caps">Unified Privacy & Consent Audit</div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-data">
+            <div>Recruiter Discoverable: <strong>{String(privacyAudit.recruiter_discoverable)}</strong></div>
+            <div>Blind Review: <strong>{String(privacyAudit.blind_review_preferred)}</strong></div>
+            <div>Placement Consent: <strong>{String(privacyAudit.placement_consent_granted)}</strong></div>
+            <div>Leaderboard Opt-In: <strong>{String(privacyAudit.leaderboard_opt_in)}</strong></div>
+          </div>
+          <div className="text-[11px] text-[var(--bb-ink-muted)]">{privacyAudit.data_retention_policy}</div>
+        </section>
+      )}
     </div>
   )
 }

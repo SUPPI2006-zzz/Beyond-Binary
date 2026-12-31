@@ -207,3 +207,28 @@ def monitoring_metrics():
             "measured_in_process": True,
         }
     }
+
+
+@privacy_notifications_api.get("/privacy/audit/<learner_id>")
+def get_learner_privacy_audit(learner_id: str):
+    """Unified learner privacy & consent audit summary across sharing, placement, identity & accessibility."""
+    _validate_learner(learner_id)
+    with _engine().connect() as conn:
+        exists = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
+        if not exists:
+            raise NotFound("Learner not found.")
+        pref = conn.execute(select(db.learner_preferences).where(db.learner_preferences.c.learner_id == learner_id)).mappings().one_or_none()
+        plc = conn.execute(select(db.placement_consents).where(db.placement_consents.c.learner_id == learner_id)).mappings().one_or_none()
+        ident = conn.execute(select(db.identity_verifications).where(db.identity_verifications.c.learner_id == learner_id)).mappings().one_or_none()
+        eng = conn.execute(select(db.learner_engagement).where(db.learner_engagement.c.learner_id == learner_id)).mappings().one_or_none()
+        return {
+            "data": {
+                "learner_id": learner_id,
+                "recruiter_discoverable": bool(pref["discoverable"]) if pref else True,
+                "blind_review_preferred": bool(pref["blind_review"]) if pref else False,
+                "placement_consent_granted": bool(plc["consent_granted"]) if plc else False,
+                "identity_verification_status": ident["status"] if ident else "not_enrolled",
+                "leaderboard_opt_in": bool(eng["opt_in_leaderboard"]) if eng else False,
+                "data_retention_policy": "90-day integrity telemetry retention; learner-initiated export & deletion supported.",
+            }
+        }

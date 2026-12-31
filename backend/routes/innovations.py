@@ -10,7 +10,7 @@ from flask import Blueprint, Response, current_app, request
 from sqlalchemy import select
 from werkzeug.exceptions import BadRequest, Forbidden, NotFound
 
-from backend.algorithms.proof_freshness import prioritize_freshness_queue
+from backend.algorithms.proof_freshness import compute_freshness_score, prioritize_freshness_queue
 from backend.algorithms.proof_graph import build_proof_graph
 from backend.algorithms.readiness_simulator import simulate_career_readiness
 from backend.algorithms.reviewer_calibration import (
@@ -611,3 +611,60 @@ def put_accessibility_profile(learner_id: str):
         except ValueError as exc:
             raise BadRequest(str(exc)) from exc
         return {"data": res}
+
+
+@innovations_api.get("/freshness-forecast/<learner_id>")
+def get_freshness_forecast(learner_id: str):
+    """30/60/90-day Skill Decay Forecasting & Re-Certification Radar without mutating earned scores."""
+    _validate_learner(learner_id)
+    from datetime import timedelta
+
+    now = datetime.now(timezone.utc)
+    with _engine().connect() as conn:
+        exists = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
+        if not exists:
+            raise NotFound("Learner not found.")
+        skills_by_id = {r["id"]: dict(r) for r in conn.execute(select(db.skills.c.id, db.skills.c.name, db.skills.c.category)).mappings()}
+        ev_rows = list(conn.execute(select(db.learner_skills).where(db.learner_skills.c.learner_id == learner_id)).mappings())
+        forecasts = []
+        for ev in ev_rows:
+            sid = ev["skill_id"]
+            verified_at = ev.get("updated_at") or ev.get("created_at") or now
+            f_now = compute_freshness_score(verified_at, now=now)
+            f_30 = compute_freshness_score(verified_at, now=now + timedelta(days=30))
+            f_60 = compute_freshness_score(verified_at, now=now + timedelta(days=60))
+            f_90 = compute_freshness_score(verified_at, now=now + timedelta(days=90))
+            forecasts.append({
+                "skill_id": sid,
+                "skill_name": skills_by_id.get(sid, {}).get("name", sid),
+                "current_level": int(ev["estimated_level"]),
+                "now_score": f_now["freshness_score"],
+                "day_30_score": f_30["freshness_score"],
+                "day_60_score": f_60["freshness_score"],
+                "day_90_score": f_90["freshness_score"],
+                "day_90_status": f_90["status"],
+                "historical_score_preserved": True,
+            })
+        return {"data": {"learner_id": learner_id, "forecasts": forecasts}}
+
+
+@innovations_api.post("/proof-graph/<learner_id>/resolve-conflict")
+def post_resolve_proof_conflict(learner_id: str):
+    """Generate an explainable conflict-resolution action plan for unverified claims & expired artifacts."""
+    _validate_learner(learner_id)
+    with _engine().connect() as conn:
+        exists = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
+        if not exists:
+            raise NotFound("Learner not found.")
+        pg = build_proof_graph(conn, learner_id=learner_id)
+        actions = []
+        for c in pg.get("duplicate_or_conflicting_claims") or []:
+            kind = c.get("kind", "")
+            if "expired" in kind:
+                step = "Upload a renewed certificate or complete a targeted practical reassessment at /assessment."
+                route = "/journey"
+            else:
+                step = "Verify this self-reported skill via a practical assessment or Project Defence at /assessment."
+                route = "/assessment"
+            actions.append({"kind": kind, "skills": c.get("skills", []), "reason": c.get("reason"), "recommended_action": step, "route": route})
+        return {"data": {"learner_id": learner_id, "conflicts_count": len(actions), "resolution_plan": actions}}

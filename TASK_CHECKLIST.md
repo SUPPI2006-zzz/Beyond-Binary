@@ -1,6 +1,6 @@
 # Beyond Binary 2.0 — Task Checklist
 
-> **Execution Rule**: Phases 0, 1, 2, 3, 4, and 5 are complete and verified. Phases 6–8 remain pending explicit user approval.
+> **Execution Rule**: Phases 0, 1, 2, 3, 4, 5, and 5.5 are complete and verified. Phases 6–8 remain pending explicit user approval.
 
 ## Phase 0: Critical Security Remediation & Bug Fixes (Pre-Feature Gate) — COMPLETE
 - [x] **SEC-01**: Enforced `g.auth_user`, fail-closed auth gate, explicit public endpoints, and owner/org/role checks in `backend/app.py` and `backend/middleware/auth.py`.
@@ -59,6 +59,13 @@
 - [x] **Kanban/Table Pipeline, Scheduling Conflicts, Offers, Private Notes & Learner Inbox (`recruitment_pro.py`, `RecruiterPage.jsx`, `LearnerPage.jsx`)**: Expanded 12-stage pipeline + bulk actions (`POST .../pipeline/bulk`), 409 scheduling conflict detection + `.ics` calendar export, strict private-notes isolation (`collaboration_notes`/`scorecards` hidden from learners), demo offer lifecycle (`draft`/`extended`/`accepted`/`declined`/`withdrawn`), message abuse reporting, and centralized Learner Recruitment Inbox (`GET /api/learners/<id>/recruitment-inbox`).
 - [x] **Placement Officer Dashboard 2.0 (`placement.py`, `PlacementPage.jsx`)**: Cross-institution isolation (`403` on other institutions), department & readiness filters, department analytics, training recommendations, nomination status transitions (`PATCH /api/placement/nominations/<id>`), and formula-safe consent-gated CSV export (`GET /api/placement/export.csv`).
 - [x] **Phase 5 Tests & Verification**: Added `backend/tests/test_phase5_recruitment_placement.py` (`4` tests), `frontend/src/test/phase5_recruitment_ui.test.jsx` (`3` tests), and `frontend/e2e/phase5_recruitment.spec.mjs`; verified `pytest` (`94 passed`), `eslint` (`0` errors, `0` warnings), `vitest` (`27 passed` across `9` files), `vite build`, Playwright (`6 passed`), and 5-viewport `0` overflow (`1366px`–`390px`).
+
+## Phase 5.5: Competitive Expansion & Interactive Learning — COMPLETE
+- [x] **Interactive Skill Games Studio (`backend/services/games_engine.py`, `backend/routes/journey.py`, `frontend/src/pages/GamesPage.jsx`, `/games`)**: 6 educational mini-games (`GAME-BUG-HUNTER`, `GAME-SQL-SPRINT`, `GAME-LOGIC-CIRCUIT`, `GAME-DSA-RACE`, `GAME-CYBER-DEFENSE`, `GAME-ARCH-TRADEOFF`), deterministic static AST/SQL & simulation scoring (`host_code_executed: false`), Min-Heap gap prioritization, and strict practice-XP-only isolation.
+- [x] **Freshness Decay Forecast & Proof Graph Conflict Resolver (`backend/routes/innovations.py`)**: Added `GET /api/innovations/freshness-forecast/<learner_id>` (30/60/90d projections preserving historical scores) and `POST /api/innovations/proof-graph/<learner_id>/resolve-conflict`.
+- [x] **Claims Integrity Batch Audit (`backend/routes/claims.py`)**: Added `GET /api/claims/integrity-audit/<learner_id>` verifying SHA-256 receipts, credentials, and artifact statuses.
+- [x] **Unified Privacy & Consent Audit (`backend/routes/privacy_notifications.py`, `frontend/src/pages/PrivacyPage.jsx`)**: Added `GET /api/privacy/audit/<learner_id>` and surfaced it in `PrivacyPage.jsx`.
+- [x] **Phase 5.5 Benchmarks & Automated Tests**: Extended `backend/scripts/benchmark_v2.py` with `games_engine`, added `backend/tests/test_phase5_5_expansion.py`, `frontend/src/test/phase5_5_expansion_ui.test.jsx`, and `frontend/e2e/phase5_5_expansion.spec.mjs`; verified `pytest` (`96 passed`), `eslint` (`0` errors), `vitest` (`29 passed`), `vite build`, Playwright (`7 passed`), and 5-viewport `0` overflow (`1366px`–`390px`).
 
 ## Phase 6: PWA Offline Auto-Sync, Mobile Polish & Performance (Pending Approval)
 - [ ] Implement automatic `bb_offline_queue_v2` replay on `online` event in `frontend/src/context/LowBandwidthContext.jsx`.

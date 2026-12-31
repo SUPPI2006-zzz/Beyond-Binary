@@ -31,13 +31,20 @@
 
 ---
 
-## 3. Verified Results Through Phase 5 (Measured After Final Edits)
-- **Backend (`pytest backend/tests -v -rs`)**: **94 passed, 0 failed, 0 skipped**, including `test_phase5_recruitment_placement.py` (`4`), `test_phase4_innovations.py` (`7`), `test_phase3_learning_interviews.py` (`6`), `test_phase2_assessments_integrity.py` (`4`), `test_phase1_claims_hardening.py` (`5`), `test_v2_security_rbac.py` (`3`), and all 9 existing suites (`65`).
+## 3. Verified Results Through Phase 5.5 (Measured After Final Edits)
+- **Backend (`pytest backend/tests -v -rs`)**: **96 passed, 0 failed, 0 skipped**, including `test_phase5_5_expansion.py` (`2`), `test_phase5_recruitment_placement.py` (`4`), `test_phase4_innovations.py` (`7`), `test_phase3_learning_interviews.py` (`6`), `test_phase2_assessments_integrity.py` (`4`), `test_phase1_claims_hardening.py` (`5`), `test_v2_security_rbac.py` (`3`), and all 9 existing suites (`65`).
 - **Frontend ESLint (`npm run lint`)**: **0 errors, 0 warnings**.
-- **Frontend Vitest (`npm test`)**: **9 test files passed (9), 27 passed, 0 failed, 0 skipped**, **0 React `act(...)` warnings** (`foundation` 5, `stage8b` 2, `v2_pages` 5, `phase0_security` 2, `phase1_claims_ui` 2, `phase2_assessments_ui` 2, `phase3_learning_ui` 3, `phase4_innovations_ui` 3, `phase5_recruitment_ui` 3).
-- **Frontend Production Build (`npm run build`)**: **Succeeded** (`9.87s`, 3,325 modules; `RecruiterPage` `28.68 kB`, `LearnerPage` `26.70 kB`, `PlacementPage` `9.25 kB`).
-- **Playwright E2E (`npx playwright test --timeout=60000 --workers=1`)**: **6 passed, 0 failed, 0 skipped** (`1.2m`), covering `smoke.spec.mjs` (`26.1s`), `phase1_claims.spec.mjs` (`11.8s`), `phase2_assessments.spec.mjs` (`5.9s`), `phase3_learning.spec.mjs` (`9.4s`), `phase4_innovations.spec.mjs` (`9.1s`), and `phase5_recruitment.spec.mjs` (`8.6s`).
-- **Responsive Viewport Verification (`1366px`, `1280px`, `1024px`, `768px`, `390px`)**: **0 horizontal overflow (`overflowX: 0`)** across desktop, tablet, and mobile viewports, Dark & Light modes, with `#skill-universe` untouched across Phases 0–5.
+- **Frontend Vitest (`npm test`)**: **10 test files passed (10), 29 passed, 0 failed, 0 skipped**, **0 React `act(...)` warnings** (`foundation` 5, `stage8b` 2, `v2_pages` 5, `phase0_security` 2, `phase1_claims_ui` 2, `phase2_assessments_ui` 2, `phase3_learning_ui` 3, `phase4_innovations_ui` 3, `phase5_recruitment_ui` 3, `phase5_5_expansion_ui` 2).
+- **Frontend Production Build (`npm run build`)**: **Succeeded** (`9.48s`; `GamesPage` `7.61 kB`, `PrivacyPage` `8.30 kB`, `RecruiterPage` `28.68 kB`, `LearnerPage` `26.70 kB`, `PlacementPage` `9.25 kB`, `index` `110.61 kB` / `32.98 kB` gzipped).
+- **Playwright E2E (`npx playwright test --timeout=60000 --workers=1`)**: **7 passed, 0 failed, 0 skipped** (`1.3m`), covering `smoke.spec.mjs`, `phase1_claims.spec.mjs`, `phase2_assessments.spec.mjs`, `phase3_learning.spec.mjs`, `phase4_innovations.spec.mjs`, `phase5_recruitment.spec.mjs`, and `phase5_5_expansion.spec.mjs`.
+- **Competitive Benchmarks (`backend/scripts/benchmark_v2.py`, `n=20`)**:
+  - `build_proof_graph (DAG + DFS + Topo + Freshness)`: `median=4.301ms`, `p95=5.036ms`
+  - `simulate_career_readiness (8 roles + Greedy Scheduler)`: `median=2.733ms`, `p95=4.216ms`
+  - `prioritize_freshness_queue (Min-Heap)`: `median=0.009ms`, `p95=0.016ms`
+  - `retrieve_chunks (TF-IDF Lexical RAG Top-5)`: `median=13.417ms`, `p95=14.586ms`
+  - `build_and_verify_portable_bundle (SHA-256 + Ed25519)`: `median=5.639ms`, `p95=6.568ms`
+  - `games_engine (Min-Heap Prioritization + Static Eval)`: `median=0.007ms`, `p95=0.013ms`
+- **Responsive Viewport Verification (`1366px`, `1280px`, `1024px`, `768px`, `390px`)**: **0 horizontal overflow (`overflowX: 0`)** across desktop, tablet, and mobile viewports, Dark & Light modes, with `#skill-universe` untouched across Phases 0–5.5.
 
 ---
 

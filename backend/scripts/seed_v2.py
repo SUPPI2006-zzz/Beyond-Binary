@@ -25,8 +25,11 @@ def seed_v2_demo(engine) -> dict[str, int]:
     with engine.begin() as conn:
         # 1. Learning modules
         if (conn.scalar(select(func.count()).select_from(db.learning_modules)) or 0) == 0:
+            allowed_cols = set(db.learning_modules.c.keys())
             for mod in _DEFAULT_MODULES:
-                conn.execute(db.learning_modules.insert().values(**mod))
+                conn.execute(
+                    db.learning_modules.insert().values(**{k: v for k, v in mod.items() if k in allowed_cols})
+                )
         counts["learning_modules"] = conn.scalar(select(func.count()).select_from(db.learning_modules)) or 0
 
         # 2. Sample GitHub verification & Evidence Receipt for L050
