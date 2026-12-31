@@ -15,6 +15,7 @@ from backend.routes.innovations import innovations_api
 from backend.routes.integrity import integrity_api
 from backend.routes.interviews import interviews_api
 from backend.routes.journey import journey_api
+from backend.routes.mentor import mentor_api
 from backend.routes.onboarding import onboarding_api
 from backend.routes.placement import placement_api
 from backend.routes.privacy_notifications import privacy_notifications_api
@@ -52,6 +53,7 @@ def create_app(url=None):
     limiter.limit("60 per minute")(innovations_api)
     limiter.limit("60 per minute")(privacy_notifications_api)
     limiter.limit("30 per minute")(chat_api)
+    limiter.limit("60 per minute")(mentor_api)
     limiter.limit("40 per minute")(admin_auth_api)
     app.register_blueprint(api)
     app.register_blueprint(resumes_api)
@@ -69,6 +71,7 @@ def create_app(url=None):
     app.register_blueprint(innovations_api)
     app.register_blueprint(privacy_notifications_api)
     app.register_blueprint(chat_api)
+    app.register_blueprint(mentor_api)
     app.register_blueprint(admin_auth_api)
 
     _PUBLIC_EXACT = {
@@ -82,6 +85,8 @@ def create_app(url=None):
         "/api/rag/status",
         "/api/onboarding/catalog",
         "/api/onboarding/recommend",
+        "/api/mentor/modes",
+        "/api/mentor/curriculum-matrix",
     }
     _PUBLIC_GET_PREFIXES = (
         "/api/skills",

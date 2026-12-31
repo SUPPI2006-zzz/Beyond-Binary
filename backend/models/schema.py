@@ -561,6 +561,104 @@ accessibility_profiles = table(
     UniqueConstraint("learner_id"),
 )
 
+# Phase 6.5B: Personalized AI Mentor & Placement Preparation Ecosystem
+mentor_profiles = table(
+    "mentor_profiles",
+    ref("learner_id", "learner_profiles"),
+    field("institution", String, default=""),
+    field("branch", String, default=""),
+    field("semester", String, default=""),
+    field("target_roles_json", JSON),
+    field("prep_start_date", String, default=""),
+    field("prep_deadline", String, default=""),
+    field("daily_study_hours", Float, default=2.5),
+    field("timetable_json", JSON),
+    field("preferred_languages_json", JSON),
+    Column("learning_goals", Text, nullable=True),
+    field("prep_level", String, default="intermediate"),
+    field("unavailable_days_json", JSON),
+    field("updated_at", DateTime, default=lambda: datetime.now(timezone.utc)),
+    UniqueConstraint("learner_id"),
+)
+
+academic_events = table(
+    "academic_events",
+    ref("learner_id", "learner_profiles"),
+    field("title"),
+    field("event_type"),  # exam | internal_assessment | assignment | holiday
+    field("event_date"),
+    Column("end_date", String, nullable=True),
+    field("priority", String, default="medium"),
+    field("estimated_hours", Float, default=2.0),
+    field("completed", Boolean, default=False),
+)
+
+external_courses = table(
+    "external_courses",
+    ref("learner_id", "learner_profiles"),
+    field("course_name"),
+    field("provider"),
+    field("subject"),
+    Column("course_url", Text, nullable=True),
+    Column("access_expiry_date", String, nullable=True),
+    field("lectures_json", JSON),
+    field("assignments_total", Integer, default=0),
+    field("assignments_completed", Integer, default=0),
+    field("revision_required", Boolean, default=False),
+)
+
+study_plans = table(
+    "study_plans",
+    ref("learner_id", "learner_profiles"),
+    field("start_date"),
+    field("deadline_date"),
+    field("feasibility_status"),
+    field("total_available_hours", Float),
+    field("total_required_hours", Float),
+    Column("tradeoff_notes", Text, nullable=True),
+    field("roadmap_json", JSON),
+    field("daily_tasks_json", JSON),
+)
+
+coding_practice_logs = table(
+    "coding_practice_logs",
+    ref("learner_id", "learner_profiles"),
+    field("problem_id", index=True),
+    field("title"),
+    field("topic"),
+    field("difficulty"),
+    field("language"),
+    field("solve_mode"),  # independent | with_hints | ai_assisted | viewed_solution | tutorial
+    field("pattern", String, default="general"),
+    field("time_minutes", Integer, default=20),
+    Column("mistakes_note", Text, nullable=True),
+    field("saved_for_revision", Boolean, default=False),
+)
+
+project_studio_items = table(
+    "project_studio_items",
+    ref("learner_id", "learner_profiles"),
+    field("title"),
+    field("domain"),
+    Column("problem_statement", Text, nullable=True),
+    field("tech_stack_json", JSON),
+    Column("architecture_notes", Text, nullable=True),
+    field("milestones_json", JSON),
+    Column("github_url", Text, nullable=True),
+    field("testing_checklist_done", Boolean, default=False),
+    field("security_checklist_done", Boolean, default=False),
+    field("readme_checklist_done", Boolean, default=False),
+    field("deployment_status", String, default="planning"),
+)
+
+mentor_memory_notes = table(
+    "mentor_memory_notes",
+    ref("learner_id", "learner_profiles"),
+    field("specialist_mode"),
+    Column("note_text", Text),
+    field("pinned", Boolean, default=False),
+)
+
 
 def connect(url):
     kwargs = {"hide_parameters": True}

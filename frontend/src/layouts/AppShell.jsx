@@ -48,6 +48,7 @@ const PRIMARY_NAV_ITEMS = [
 ]
 
 const SUITE_NAV_ITEMS = [
+  { to: '/mentor', label: 'AI Career Mentor', short: 'Mentor', icon: UserCheck, roles: 'learner' },
   { to: '/journey', label: 'Journey Hub & Labs', short: 'Journey', icon: Compass, roles: 'learner' },
   { to: '/games', label: 'Skill Games Studio', short: 'Games', icon: Zap, roles: 'learner' },
   { to: '/interviews', label: 'AI Interview', short: 'Interview', icon: Mic, roles: 'learner' },

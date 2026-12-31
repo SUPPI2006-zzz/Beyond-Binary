@@ -31,12 +31,12 @@
 
 ---
 
-## 3. Verified Results Through Phase 5.5B (Measured After Final Edits)
-- **Backend (`pytest backend/tests -v -rs`)**: **99 passed, 0 failed, 0 skipped**, including `test_phase5_5b_closure.py` (`3`), `test_phase5_5_expansion.py` (`2`), `test_phase5_recruitment_placement.py` (`4`), `test_phase4_innovations.py` (`7`), `test_phase3_learning_interviews.py` (`6`), `test_phase2_assessments_integrity.py` (`4`), `test_phase1_claims_hardening.py` (`5`), `test_v2_security_rbac.py` (`3`), and all 9 existing suites (`65`).
+## 3. Verified Results Through Phase 6.5B (Measured After Final Edits)
+- **Backend (`pytest backend/tests -v -rs`)**: **101 passed, 0 failed, 0 skipped**, including `test_phase6_5b_mentor.py` (`2`), `test_phase5_5b_closure.py` (`3`), `test_phase5_5_expansion.py` (`2`), `test_phase5_recruitment_placement.py` (`4`), `test_phase4_innovations.py` (`7`), `test_phase3_learning_interviews.py` (`6`), `test_phase2_assessments_integrity.py` (`4`), `test_phase1_claims_hardening.py` (`5`), `test_v2_security_rbac.py` (`3`), and all 9 existing suites (`65`).
 - **Frontend ESLint (`npm run lint`)**: **0 errors, 0 warnings**.
-- **Frontend Vitest (`npm test`)**: **12 test files passed (12), 34 passed, 0 failed, 0 skipped**, including `phase6_pwa_offline.test.jsx` (`3`).
-- **Frontend Production Build (`npm run build`)**: **Succeeded** (`15.82s`; `index` `119.33 kB` / `35.72 kB` gzipped; `GamesPage` `15.06 kB`, `VerifyPage` `7.88 kB`).
-- **Playwright E2E (`npx playwright test --timeout=60000 --workers=1` on `vite preview`)**: **8 passed, 0 failed, 0 skipped**, covering `smoke.spec.mjs`, `phase1_claims.spec.mjs`, `phase2_assessments.spec.mjs`, `phase3_learning.spec.mjs`, `phase4_innovations.spec.mjs`, `phase5_recruitment.spec.mjs`, `phase5_5_expansion.spec.mjs`, and `phase6_pwa_mobile.spec.mjs` (9 viewports `1920px`–`320px`).
+- **Frontend Vitest (`npm test`)**: **13 test files passed (13), 35 passed, 0 failed, 0 skipped**, including `phase6_5b_mentor_ui.test.jsx` (`1`) and `phase6_pwa_offline.test.jsx` (`3`).
+- **Frontend Production Build (`npm run build`)**: **Succeeded** (`9.19s`; `MentorPage` `20.43 kB`, `index` `121.19 kB` / `36.12 kB` gzipped).
+- **Playwright E2E (`npx playwright test --timeout=60000 --workers=1` on `vite preview`)**: **9 passed, 0 failed, 0 skipped**, covering `smoke.spec.mjs`, `phase1_claims.spec.mjs`, `phase2_assessments.spec.mjs`, `phase3_learning.spec.mjs`, `phase4_innovations.spec.mjs`, `phase5_recruitment.spec.mjs`, `phase5_5_expansion.spec.mjs`, `phase6_pwa_mobile.spec.mjs`, and `phase6_5b_mentor.spec.mjs`.
 - **Competitive Benchmarks (`backend/scripts/benchmark_v2.py`, `n=20`)**:
   - `build_proof_graph (DAG + DFS + Topo + Freshness)`: `median=4.301ms`, `p95=5.036ms`
   - `simulate_career_readiness (8 roles + Greedy Scheduler)`: `median=2.733ms`, `p95=4.216ms`
