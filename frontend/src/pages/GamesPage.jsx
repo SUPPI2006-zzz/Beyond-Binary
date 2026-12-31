@@ -5,6 +5,7 @@ import { TextPressure } from '../components/arctic/ArcticTextMotions'
 import { AnimatedProgressRing, TiltGlowCard } from '../components/arctic/ArcticMicrointeractions'
 import { DsaTraceVisualizer } from '../components/arctic/DsaTraceVisualizer'
 import { LabInstrumentPanel } from '../components/arctic/LabInstrumentPanel'
+import { GameVisualStage } from '../components/arctic/GameVisualStage'
 
 export default function GamesPage() {
   const [learnerId, setLearnerId] = useState('L050')
@@ -240,6 +241,8 @@ export default function GamesPage() {
                     {activeGame.execution_mode} (No Host Execution)
                   </span>
                 </div>
+
+                <GameVisualStage game={activeGame} round={currentRound} result={result} />
 
                 <div className="rounded border border-[var(--bb-border)] bg-[var(--bb-surface-elevated)] p-4 text-sm">
                   {currentRound.prompt}

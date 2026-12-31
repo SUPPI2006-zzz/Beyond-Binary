@@ -11,3 +11,6 @@
 | DSA Execution Trace Visualizer | `DsaTraceVisualizer.jsx` | `/games` | Play/Pause, Step Back/Fwd, Speed | Step-by-step deterministic controls |
 | Simulated Lab Instrument Readout | `LabInstrumentPanel.jsx` | `/games` | Live `labParams` & `labOutput` | Static SVG waveform |
 | 18 Phase 7 Arctic Components | `ArcticTextMotions.jsx`, `ArcticScrollStages.jsx`, `ArcticArtifacts.jsx`, `ArcticWebGLBackdrops.jsx` | `/`, `/journey`, `/passport`, `/proof-graph`, `/learner`, `/games`, `/interview`, `/verify/:id` | Scroll, hover, drag, click | Full `lite`/`minimal` fallbacks |
+
+## Phase 7.5B Freeze Update
+- Closed remaining DSA trace, subject-specific game/lab visual, and visual-inspection screenshot gaps; see `FINAL_FRONTEND_READINESS_REPORT.md`.

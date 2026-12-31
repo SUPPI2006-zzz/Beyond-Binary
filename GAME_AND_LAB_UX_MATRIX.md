@@ -7,3 +7,7 @@ All 14 games award isolated **practice XP only** (never verified credentials) an
 
 ## 2. Experiment Laboratories (8 Labs on `/games`)
 All 8 mathematical simulation laboratories (`Digital Logic & Circuit`, `Physics & Spring`, `Virtual Chemistry`, `Algorithm Complexity`, `SQL Query Planner`, `Data Cleaning & Stats`, `Financial Reconciliation`, `Project Scheduling`) connect to `LabInstrumentPanel` for live SVG waveform/parameter readouts driven by `labParams` and backend `labOutput` calculations, explicitly labeled as **Mathematical Simulation (Non-Physical)**.
+
+## Phase 7.5B Gap Closure Update
+- Expanded `DsaTraceVisualizer.jsx` to **16 algorithms & data structures** (Bubble, Selection, Insertion, Merge, Quick Sort, Binary Search, Arrays/Linked Lists, Stacks/Queues, Trees/BST, Heaps/PQ, Hash Tables, BFS, DFS, Recursion/Backtracking, Greedy, DP).
+- Added `GameVisualStage.jsx` and upgraded `LabInstrumentPanel.jsx` with subject-specific SVG/DOM instruments across all 14 games and 8 laboratories.

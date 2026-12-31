@@ -87,3 +87,11 @@ Every push and pull request to `main` runs without error-swallowing (`|| echo` r
 - **Frontend (`vitest run`)**: 16 test files, 41 tests passed, 0 failed (including `phase7_5_motion_ui.test.jsx`).
 - **Production Build (`vite build`)**: 3339 modules built in 41.57s (`index-*.js`: `125.07 kB` / `37.27 kB` gzip).
 - **Playwright E2E (`npx playwright test --workers=1`)**: 13/13 specs passed (1.4m), including `phase7_5_motion.spec.mjs` across 9 viewports (`1920px`..`320px`).
+
+
+## Phase 7.5B Verification Results
+- **Backend (`pytest backend/tests -v -rs`)**: 109 passed, 0 failed, 0 skipped (146.72s).
+- **Frontend (`eslint src`)**: 0 errors, 0 warnings.
+- **Frontend (`vitest run`)**: 16 test files, 41 tests passed, 0 failed.
+- **Production Build (`vite build`)**: 3340 modules built in 46.26s (`index-*.js`: `125.11 kB` / `37.29 kB` gzip).
+- **Playwright E2E (`npx playwright test --workers=1`)**: 14/14 specs passed (1.6m), including `phase7_5b_closure.spec.mjs`.
