@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { FlaskConical, Gamepad2, Lightbulb, RotateCcw, ShieldAlert, Sparkles } from 'lucide-react'
 import { api } from '../services/api'
 import { TextPressure } from '../components/arctic/ArcticTextMotions'
+import { AnimatedProgressRing, TiltGlowCard } from '../components/arctic/ArcticMicrointeractions'
+import { DsaTraceVisualizer } from '../components/arctic/DsaTraceVisualizer'
+import { LabInstrumentPanel } from '../components/arctic/LabInstrumentPanel'
 
 export default function GamesPage() {
   const [learnerId, setLearnerId] = useState('L050')
@@ -388,11 +391,20 @@ export default function GamesPage() {
                     <pre className="font-data text-[11px] overflow-x-auto">{JSON.stringify(labOutput.outputs, null, 2)}</pre>
                   </div>
                 )}
+                <LabInstrumentPanel lab={activeLab} params={labParams} output={labOutput} />
               </form>
             )}
           </div>
         </div>
       )}
+
+      <TiltGlowCard className="rounded-[16px]">
+        <div className="flex items-center justify-between px-1 pb-2">
+          <span className="font-data text-[11px] text-[var(--bb-ink-muted)]">Interactive DSA Trace &amp; Round Progress</span>
+          <AnimatedProgressRing value={roundIdx + 1} max={Math.max(1, activeGame?.rounds?.length || 1)} label="Round progress" />
+        </div>
+        <DsaTraceVisualizer />
+      </TiltGlowCard>
     </div>
   )
 }

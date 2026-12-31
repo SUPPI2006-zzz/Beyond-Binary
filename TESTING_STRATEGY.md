@@ -79,3 +79,11 @@ Every push and pull request to `main` runs without error-swallowing (`|| echo` r
 - **Frontend (`vitest run`)**: 15 test files, 38 tests passed, 0 failed (including `phase7_arctic_ui.test.jsx`).
 - **Production Build (`vite build`)**: 3335 modules built in 27.13s (`index-*.js`: `121.49 kB` / `36.25 kB` gzip vs Phase 6.5D `121.19 kB` / `36.13 kB` gzip).
 - **Playwright E2E (`npx playwright test --workers=1`)**: 12/12 specs passed (1.2m), including `phase7_ui_ux.spec.mjs`.
+
+
+## Phase 7.5 Verification Results
+- **Backend (`pytest backend/tests -v -rs`)**: 109 passed, 0 failed, 0 skipped (115.88s).
+- **Frontend (`eslint src`)**: 0 errors, 0 warnings.
+- **Frontend (`vitest run`)**: 16 test files, 41 tests passed, 0 failed (including `phase7_5_motion_ui.test.jsx`).
+- **Production Build (`vite build`)**: 3339 modules built in 41.57s (`index-*.js`: `125.07 kB` / `37.27 kB` gzip).
+- **Playwright E2E (`npx playwright test --workers=1`)**: 13/13 specs passed (1.4m), including `phase7_5_motion.spec.mjs` across 9 viewports (`1920px`..`320px`).

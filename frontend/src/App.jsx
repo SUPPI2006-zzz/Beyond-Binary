@@ -5,6 +5,7 @@ import { MotionProvider } from './context/MotionContext'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { LowBandwidthProvider } from './context/LowBandwidthContext'
 import { AppShell } from './layouts/AppShell'
+import { CommandPalette } from './components/CommandPalette'
 
 const LandingFoundation = lazy(() => import('./pages/LandingFoundation'))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
@@ -58,6 +59,7 @@ export default function App() {
         <LowBandwidthProvider>
           <AuthProvider>
             <BrowserRouter>
+              <CommandPalette />
               <Suspense fallback={<PageFallback />}>
                 <Routes>
                   <Route element={<AppShell />}>

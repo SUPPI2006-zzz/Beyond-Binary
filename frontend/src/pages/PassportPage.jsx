@@ -5,6 +5,7 @@ import { SplitMark } from '../components/SplitMark'
 import { ProgressButton } from '../components/MotionPrimitives'
 import { PrintedArtifactStage } from '../components/arctic/ArcticArtifacts'
 import { ArcticCircularGallery } from '../components/arctic/ArcticWebGLBackdrops'
+import { MorphingCheckmark, TiltGlowCard } from '../components/arctic/ArcticMicrointeractions'
 
 export default function PassportPage() {
   const [learnerId, setLearnerId] = useState('L050')
@@ -274,11 +275,17 @@ export default function PassportPage() {
         </div>
       </section>
 
-      <PrintedArtifactStage
-        lotId={passport?.verified_credentials?.[0]?.credential_id || 'RCP-2026-8841'}
-        credentialName={passport?.verified_credentials?.[0]?.skill_name || 'Verified Backend Systems'}
-        resultText="Ed25519 Signed · Active"
-      />
+      <TiltGlowCard className="rounded-[18px]">
+        <div className="flex items-center gap-2 px-1 pb-2 text-xs font-data text-[var(--bb-emerald-ink)]">
+          <MorphingCheckmark active={(passport?.verified_credentials?.length || 0) > 0} />
+          <span>Holographic Credential Surface · Verified Signatures Only</span>
+        </div>
+        <PrintedArtifactStage
+          lotId={passport?.verified_credentials?.[0]?.credential_id || 'RCP-2026-8841'}
+          credentialName={passport?.verified_credentials?.[0]?.skill_name || 'Verified Backend Systems'}
+          resultText="Ed25519 Signed · Active"
+        />
+      </TiltGlowCard>
 
       <ArcticCircularGallery
         items={(passport?.verified_credentials?.length ? passport.verified_credentials : [
