@@ -110,6 +110,34 @@ def tokenize_with_aliases(text: str) -> list[str]:
     return expanded
 
 
+def rewrite_query(query: str) -> str:
+    """Expand common technical abbreviations & synonyms for improved lexical/semantic recall."""
+    expansions = {
+        "js": "javascript",
+        "ts": "typescript",
+        "py": "python",
+        "db": "database sql",
+        "dsa": "data structures algorithms",
+        "ml": "machine learning",
+        "ai": "artificial intelligence",
+        "rag": "retrieval augmented generation",
+        "oop": "object oriented programming",
+        "k8s": "kubernetes",
+    }
+    words = (query or "").split()
+    extra = [expansions[w.lower().strip("?,.:!")] for w in words if w.lower().strip("?,.:!") in expansions]
+    return f"{query} {' '.join(extra)}".strip() if extra else (query or "")
+
+
+def reciprocal_rank_fusion(rank_lists: list[list[int]], *, k: int = 60) -> dict[int, float]:
+    """Compute Reciprocal Rank Fusion (RRF) scores across multiple ranked document index lists."""
+    fused: dict[int, float] = {}
+    for rlist in rank_lists:
+        for rank_pos, doc_idx in enumerate(rlist, start=1):
+            fused[doc_idx] = fused.get(doc_idx, 0.0) + (1.0 / (k + rank_pos))
+    return fused
+
+
 def retrieve_chunks(
     conn: Connection,
     *,
@@ -117,12 +145,14 @@ def retrieve_chunks(
     top_k: int = 5,
     source_types: set[str] | None = None,
     language_filter: str | None = None,
+    owner_learner_id: str | None = None,
     embedding_provider: EmbeddingProvider | None = None,
     min_score: float = 0.05,
 ) -> dict[str, Any]:
     """
-    Hybrid retrieval combining semantic cosine similarity (when embeddings are available)
-    and TF-IDF lexical relevance with bilingual taxonomy alias expansion.
+    Hybrid retrieval combining semantic cosine similarity (when embeddings are available),
+    TF-IDF lexical relevance with query rewriting, Reciprocal Rank Fusion (RRF),
+    and deterministic reranking with strict private-document owner isolation.
     """
     rows = conn.execute(
         select(
@@ -143,6 +173,9 @@ def retrieve_chunks(
 
     filtered = []
     for r in rows:
+        meta = r["metadata_json"] or {}
+        if meta.get("private") and meta.get("owner_id") != owner_learner_id:
+            continue
         if source_types and r["source_type"] not in source_types:
             continue
         if language_filter and r["language"] not in {language_filter, "bilingual", "en"}:
@@ -152,8 +185,9 @@ def retrieve_chunks(
     if not filtered:
         return {"retrieval_mode": "empty_index", "chunks": []}
 
+    rewritten = rewrite_query(query)
     # TF-IDF lexical scoring
-    q_tokens = tokenize_with_aliases(query)
+    q_tokens = tokenize_with_aliases(rewritten)
     q_counts = Counter(q_tokens)
     doc_tokens_list = [tokenize_with_aliases(r["title"] + " " + r["source_ref"] + " " + r["body"]) for r in filtered]
     n_docs = len(filtered)
@@ -190,9 +224,19 @@ def retrieve_chunks(
                 semantic_scores[i] = max(0.0, cosine_similarity(q_vec, c_vec))
                 used_semantic = True
 
+    lex_order = sorted(range(n_docs), key=lambda idx: -lexical_norm[idx])
+    sem_order = sorted(range(n_docs), key=lambda idx: -semantic_scores[idx]) if used_semantic else []
+    rrf_scores = reciprocal_rank_fusion([lex_order, sem_order] if used_semantic else [lex_order])
+    max_rrf = max(rrf_scores.values()) if rrf_scores else 1.0
+    q_low = (query or "").strip().lower()
+
     scored_items: list[tuple[float, dict[str, Any]]] = []
     for i, r in enumerate(filtered):
-        final_score = (0.6 * semantic_scores[i] + 0.4 * lexical_norm[i]) if used_semantic else lexical_norm[i]
+        base_score = (0.6 * semantic_scores[i] + 0.4 * lexical_norm[i]) if used_semantic else lexical_norm[i]
+        rrf_norm = rrf_scores.get(i, 0.0) / max_rrf if used_semantic else base_score
+        # Deterministic reranker: boost exact title/query phrase match
+        rerank_boost = 0.08 if q_low and (q_low in (r["title"] or "").lower() or q_low in (r["body"] or "").lower()) else 0.0
+        final_score = min(1.0, (0.75 * base_score + 0.25 * rrf_norm + rerank_boost) if used_semantic else (base_score + rerank_boost))
         if final_score >= min_score:
             scored_items.append(
                 (

@@ -41,3 +41,11 @@
 
 ## 3. Phase Gate Policy
 **Phase 5.5 is complete and verified. Phase 6 work remains paused pending explicit user approval.**
+
+
+## Phase 6.5C — Internal Functionality & Integration Hardening (Verified)
+- **RAG Pipeline (Phase 6.5A)**: Query rewriting (`rewrite_query`), Reciprocal Rank Fusion (`reciprocal_rank_fusion`), deterministic reranking, private document isolation (`POST/GET/DELETE /api/rag/private-docs`), SSE streaming (`POST /api/chat/sessions/<id>/stream`), and chat summary + token usage (`GET /api/chat/sessions/<id>/summary`).
+- **Opaque Blind Recruitment & Webhook Logs**: Replaced `CAND-Lxxx` with HMAC-SHA256 `BLIND-<8 hex>` (`backend/services/blind_alias.py`) and added persisted webhook delivery logs + retry (`GET /api/recruiters/<id>/webhooks/logs`, `POST /api/recruiters/<id>/webhooks/retry/<delivery_id>`).
+- **Idempotency & DB Reliability**: Server-side `X-Idempotency-Key` deduplication on game submissions; verified fresh DB initialization, schema upgrade, and SQLite backup/restore integrity.
+- **UI Wiring**: Mounted `ExtendedInnovationsPanel` on `ProofGraphPage.jsx` and added Parsons ordering + numerical slider controls to `AssessmentPage.jsx`.
+- **Verified Counts**: Backend `pytest` **105 passed**, Frontend `eslint` **0 errors**, Frontend `vitest` **36/36 passed (14 files)**, Vite production build **succeeded**, Playwright E2E **10/10 passed**.

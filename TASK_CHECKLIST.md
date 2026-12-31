@@ -82,3 +82,12 @@
 - [ ] Run `backend/scripts/benchmark_v2.py` and record measured latencies.
 - [ ] Synchronize and verify live Neon PostgreSQL deployment from a networked environment.
 - [ ] Update `docs/BEYOND_BINARY_2_0_IMPLEMENTATION_REPORT.md` & `docs/DEMO_WALKTHROUGH.md` with final verified results.
+
+
+## Phase 6.5C — Internal Functionality & Integration Hardening
+- [x] Phase 6.5A RAG hardening: query rewriting, RRF, deterministic reranking, private doc owner isolation, SSE streaming, chat summary & token tracking.
+- [x] Opaque HMAC-SHA256 blind recruitment aliases (`BLIND-<8 hex>`) replacing `CAND-Lxxx` + persisted webhook delivery logs & retry.
+- [x] Server-side `X-Idempotency-Key` deduplication + DB upgrade & SQLite backup/restore verification.
+- [x] Mounted `ExtendedInnovationsPanel` on `ProofGraphPage.jsx` and added Parsons ordering + numerical slider controls on `AssessmentPage.jsx`.
+- [x] Created `EXTERNAL_INTEGRATION_CHECKLIST.md` & `RAG_EVALUATION_REPORT.md`.
+- [x] Full verification passed: `pytest` 105/105, `eslint` clean, `vitest` 36/36 (14 files), `vite build` clean, Playwright E2E 10/10.

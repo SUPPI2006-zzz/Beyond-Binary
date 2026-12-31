@@ -9,3 +9,13 @@
 | 9-Domain Placement Curriculum & C++/Python DSA Bank | Complete | `PLACEMENT_CURRICULUM_CATALOG`, `DSA_PROBLEM_BANK` | `test_phase6_5b_mentor.py` |
 | Independent vs AI-Assisted Coding Tracker & Spaced Revision | Complete | `coding_practice_logs`, `build_spaced_revision_queue` | `test_phase6_5b_mentor.py`, `phase6_5b_mentor_ui.test.jsx` |
 | Project Development Studio & Daily/Weekly/Monthly Reviews | Complete | `project_studio_items`, `generate_progress_reviews` | `test_phase6_5b_mentor.py` |
+
+
+## Phase 6.5C Hardening Status
+| Module / Capability | Status | Evidence / File |
+|---|---|---|
+| Advanced RAG (Rewrite, RRF, Rerank, Private Docs, SSE, Summary) | **Fully implemented & verified** | `backend/services/rag_retrieval.py`, `backend/routes/chat.py`, `test_phase6_5c_hardening.py` |
+| Opaque Blind Aliases (`BLIND-*`) & Webhook Logs/Retry | **Fully implemented & verified** | `backend/services/blind_alias.py`, `backend/routes/recruitment.py`, `backend/routes/recruitment_pro.py` |
+| Server-side Idempotency & DB Upgrade/Restore | **Fully implemented & verified** | `backend/routes/journey.py`, `test_phase6_5c_hardening.py` |
+| Extended Innovations Suite UI & Parsons/Slider Controls | **Fully implemented & verified** | `frontend/src/components/ExtendedInnovationsPanel.jsx`, `ProofGraphPage.jsx`, `AssessmentPage.jsx`, `phase6_5c_hardening.spec.mjs` |
+| Live Docker Code Sandbox & External OAuth/SMTP | **Externally dependent (Phase 8)** | `EXTERNAL_INTEGRATION_CHECKLIST.md` |

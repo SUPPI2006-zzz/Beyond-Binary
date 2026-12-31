@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { api } from '../services/api'
 import { SplitMark } from '../components/SplitMark'
+import { ExtendedInnovationsPanel } from '../components/ExtendedInnovationsPanel'
 
 export default function ProofGraphPage() {
   const navigate = useNavigate()
@@ -618,6 +619,8 @@ export default function ProofGraphPage() {
           </section>
         </>
       )}
+
+      <ExtendedInnovationsPanel learnerId={learnerId} targetRoleId={roleId} />
     </div>
   )
 }

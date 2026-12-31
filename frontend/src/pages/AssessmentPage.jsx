@@ -506,6 +506,92 @@ export default function AssessmentPage() {
             </fieldset>
           )}
 
+          {Array.isArray(challenge.parsons_blocks) && challenge.parsons_blocks.length > 0 && (
+            <fieldset className="space-y-2 rounded border border-[var(--bb-border)] p-3">
+              <legend className="bb-label-caps px-1">
+                Order the code / logic blocks (Parsons Ordering)
+              </legend>
+              {(() => {
+                const currentOrder = responseText
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+                const blockMap = Object.fromEntries(challenge.parsons_blocks.map((b) => [b.id, b]))
+                const orderedIds =
+                  currentOrder.length === challenge.parsons_blocks.length &&
+                  currentOrder.every((id) => blockMap[id])
+                    ? currentOrder
+                    : challenge.parsons_blocks.map((b) => b.id)
+
+                const moveBlock = (idx, dir) => {
+                  const next = [...orderedIds]
+                  const swapIdx = idx + dir
+                  if (swapIdx < 0 || swapIdx >= next.length) return
+                  ;[next[idx], next[swapIdx]] = [next[swapIdx], next[idx]]
+                  setResponseText(next.join(','))
+                }
+
+                return (
+                  <div className="space-y-1.5">
+                    {orderedIds.map((id, idx) => {
+                      const blk = blockMap[id]
+                      return (
+                        <div
+                          key={id}
+                          className="flex items-center justify-between gap-2 rounded border border-[var(--bb-border)] bg-[var(--bb-bg-muted)] px-2.5 py-1.5 text-xs"
+                        >
+                          <div className="font-data text-[var(--bb-ink)]">
+                            <span className="mr-2 font-semibold text-[var(--bb-accent)]">{blk.id}</span>
+                            {blk.label || blk.code || blk.text}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={`Move ${blk.id} up`}
+                              disabled={idx === 0}
+                              onClick={() => moveBlock(idx, -1)}
+                              className="rounded border border-[var(--bb-border)] px-1.5 py-0.5 text-[11px] disabled:opacity-40"
+                            >
+                              Up
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Move ${blk.id} down`}
+                              disabled={idx === orderedIds.length - 1}
+                              onClick={() => moveBlock(idx, 1)}
+                              className="rounded border border-[var(--bb-border)] px-1.5 py-0.5 text-[11px] disabled:opacity-40"
+                            >
+                              Down
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              })()}
+            </fieldset>
+          )}
+
+          {(challenge.challenge_type === 'numerical_slider' || challenge.question_format === 'numerical_slider') && (
+            <div className="space-y-1.5 rounded border border-[var(--bb-border)] p-3">
+              <label htmlFor={`slider-${challenge.id}`} className="flex items-center justify-between text-xs font-semibold text-[var(--bb-ink-muted)]">
+                <span>Numerical Estimate Slider</span>
+                <span className="font-data text-[var(--bb-accent)]">{responseText || String(challenge.slider_min ?? 0)}</span>
+              </label>
+              <input
+                id={`slider-${challenge.id}`}
+                type="range"
+                min={challenge.slider_min ?? 0}
+                max={challenge.slider_max ?? 100}
+                step={challenge.slider_step ?? 1}
+                value={responseText || String(challenge.slider_min ?? 0)}
+                onChange={(e) => setResponseText(e.target.value)}
+                className="w-full accent-[var(--bb-accent)]"
+              />
+            </div>
+          )}
+
           <div className="text-[11px] font-data text-[var(--bb-ink-subtle)]">
             Selected because: {challenge.selection_reason.replaceAll('_', ' ')}
           </div>

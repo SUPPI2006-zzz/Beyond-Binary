@@ -327,3 +327,123 @@ def rag_reindex():
     with _engine().begin() as conn:
         summary = reindex_knowledge_base(conn)
         return {"data": summary}
+
+
+@chat_api.get("/chat/sessions/<session_id>/summary")
+def get_chat_summary(session_id: str):
+    """Return conversation summary and estimated token usage for an authorized chat session."""
+    _validate_chat_id(session_id)
+    learner_id = _validate_learner(request.args.get("learner_id"))
+    with _engine().connect() as conn:
+        _authorize_chat(conn, session_id, learner_id)
+        msgs = list(conn.execute(select(db.messages).where(db.messages.c.session_id == session_id).order_by(db.messages.c.created_at)).mappings())
+        total_chars = sum(len(m["body"] or "") for m in msgs)
+        est_tokens = max(0, total_chars // 4)
+        user_prompts = [m["body"] for m in msgs if m["role"] == "user"]
+        return {
+            "data": {
+                "session_id": session_id,
+                "messages_count": len(msgs),
+                "estimated_tokens_used": est_tokens,
+                "estimated_cost_usd": round(est_tokens * 0.000001, 6),
+                "summary": f"Discussed {len(user_prompts)} topic(s): {'; '.join(p[:50] for p in user_prompts[:3])}" if user_prompts else "No messages yet.",
+            }
+        }
+
+
+@chat_api.post("/chat/sessions/<session_id>/stream")
+def stream_chat_message(session_id: str):
+    """Stream grounded assistant reply chunks via Server-Sent Events (SSE)."""
+    from flask import Response
+    import json as _json
+
+    _validate_chat_id(session_id)
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner(payload.get("learner_id"))
+    message = str(payload.get("message", "")).strip()
+    if not message:
+        raise BadRequest("message is required.")
+    with _engine().connect() as conn:
+        chat_row = _authorize_chat(conn, session_id, learner_id)
+        reply = generate_grounded_reply(
+            conn,
+            learner_id=learner_id,
+            message=message,
+            language=chat_row["language"],
+            include_personal_context=bool(chat_row["include_personal_context"]),
+        )
+    text = reply.get("answer") or reply.get("reply") or ""
+
+    def _gen():
+        words = text.split(" ")
+        for idx in range(0, len(words), 6):
+            chunk = " ".join(words[idx:idx + 6])
+            yield f"data: {_json.dumps({'chunk': chunk})}\n\n"
+        yield f"data: {_json.dumps({'done': True, 'citations': reply.get('citations', [])})}\n\n"
+
+    return Response(_gen(), mimetype="text/event-stream")
+
+
+@chat_api.get("/rag/private-docs/<learner_id>")
+def list_private_rag_docs(learner_id: str):
+    _validate_learner(learner_id)
+    with _engine().connect() as conn:
+        rows = [
+            {"doc_id": r["id"], "title": r["title"], "language": r["language"], "source_ref": r["source_ref"]}
+            for r in conn.execute(select(db.documents).where(db.documents.c.source_type == f"private:{learner_id}")).mappings()
+        ]
+        return {"data": rows}
+
+
+@chat_api.post("/rag/private-docs")
+def upload_private_rag_doc():
+    payload = request.get_json(silent=True) or {}
+    learner_id = _validate_learner(payload.get("learner_id"))
+    title = str(payload.get("title", "")).strip()
+    body = str(payload.get("body", "")).strip()
+    language = _validate_language(payload.get("language"))
+    if not title or not body:
+        raise BadRequest("title and body are required.")
+    import hashlib
+
+    doc_id = f"PDOC-{uuid.uuid4().hex[:10]}"
+    chunk_id = f"PCHK-{uuid.uuid4().hex[:10]}"
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    with _engine().begin() as conn:
+        conn.execute(
+            db.documents.insert().values(
+                id=doc_id,
+                source_type=f"private:{learner_id}",
+                source_ref=f"private/{learner_id}/{doc_id}",
+                source_uri=f"private://{learner_id}/{doc_id}",
+                title=title[:140],
+                language=language,
+                content_fingerprint=digest,
+                version="1.0",
+                body=body[:4000],
+                metadata_json={"owner_id": learner_id, "private": True},
+            )
+        )
+        conn.execute(
+            db.chunks.insert().values(
+                id=chunk_id,
+                document_id=doc_id,
+                ordinal=0,
+                content_fingerprint=digest,
+                body=body[:4000],
+                metadata_json={"owner_id": learner_id, "private": True, "token_count": len(body.split())},
+            )
+        )
+    return {"data": {"doc_id": doc_id, "chunk_id": chunk_id, "owner_id": learner_id, "title": title[:140]}}, 201
+
+
+@chat_api.delete("/rag/private-docs/<learner_id>/<doc_id>")
+def delete_private_rag_doc(learner_id: str, doc_id: str):
+    _validate_learner(learner_id)
+    with _engine().begin() as conn:
+        row = conn.execute(select(db.documents).where(db.documents.c.id == doc_id)).mappings().one_or_none()
+        if row is None or (row["metadata_json"] or {}).get("owner_id") != learner_id:
+            raise NotFound("Private document not found.")
+        conn.execute(delete(db.chunks).where(db.chunks.c.document_id == doc_id))
+        conn.execute(delete(db.documents).where(db.documents.c.id == doc_id))
+        return {"data": {"deleted": True, "doc_id": doc_id}}

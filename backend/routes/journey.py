@@ -223,6 +223,20 @@ def submit_educational_game(game_id: str):
     learner_id = _validate_learner(payload.get("learner_id"))
     round_id = str(payload.get("round_id", "R1")).strip()
     answer = str(payload.get("answer", "")).strip()
+    idemp_key = (request.headers.get("X-Idempotency-Key") or "").strip()[:100]
+
+    if idemp_key:
+        with _engine().connect() as conn:
+            prev = conn.execute(
+                select(db.admin_audit_logs)
+                .where(
+                    db.admin_audit_logs.c.actor_id == learner_id,
+                    db.admin_audit_logs.c.action == "IDEMPOTENCY_GAME",
+                    db.admin_audit_logs.c.target_id == idemp_key,
+                )
+            ).mappings().one_or_none()
+            if prev is not None:
+                return {"data": {**(prev["context_json"] or {}), "idempotent_replay": True}}
 
     try:
         result = evaluate_game_submission(game_id, round_id=round_id, answer=answer)
@@ -233,6 +247,18 @@ def submit_educational_game(game_id: str):
         learner = conn.execute(select(db.learners.c.is_mock).where(db.learners.c.id == learner_id)).scalar_one_or_none()
         if not learner:
             raise NotFound("Learner not found.")
+        if idemp_key:
+            conn.execute(
+                db.admin_audit_logs.insert().values(
+                    id=f"IDM-{uuid.uuid4().hex[:10]}",
+                    actor_id=learner_id,
+                    action="IDEMPOTENCY_GAME",
+                    target_id=idemp_key,
+                    outcome="recorded",
+                    correlation_id=uuid.uuid4().hex[:12],
+                    context_json=result,
+                )
+            )
         conn.execute(
             db.admin_audit_logs.insert().values(
                 id=f"AUD-{uuid.uuid4().hex[:12]}",

@@ -368,7 +368,7 @@ def test_module7_8_11_recruitment_pro_placement_consent_privacy_and_copilot(app)
     # Candidate Comparison (blind-safe)
     cmp_res = client.post("/api/recruiters/compare", json={"learner_ids": ["L001", "L003"], "blind_review": True})
     assert cmp_res.status_code == 200
-    assert all(c["candidate_id"].startswith("CAND-") for c in cmp_res.json["data"]["candidates"])
+    assert all(c["candidate_id"].startswith("BLIND-") for c in cmp_res.json["data"]["candidates"])
 
     # Talent Pools & Saved Searches
     pool = client.post("/api/recruiters/REC01/pools", json={"name": "Hubballi Python Cohort", "description": "Verified S01"})

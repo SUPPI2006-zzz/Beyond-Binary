@@ -24,3 +24,12 @@
   7. RAG grounding citation enforcement.
   8. Strict exclusion of `xp`, streaks, and community posts from recruitment matching.
 - **Limitations**: Evaluates deterministic fallback and in-process algorithms; live external LLM variance and external HireUp benchmarks are not claimed without identical comparative test harnesses.
+
+
+## Phase 6.5C Measured Micro-Benchmarks (`backend/scripts/benchmark_v2.py`, n=20)
+- `build_proof_graph` (DAG + DFS + Topo + Freshness): median `4.225ms`, p95 `9.71ms`
+- `simulate_career_readiness` (8 roles + Greedy Scheduler): median `2.775ms`, p95 `3.435ms`
+- `prioritize_freshness_queue` (Min-Heap): median `0.009ms`, p95 `0.018ms`
+- `retrieve_chunks` (TF-IDF Lexical RAG Top-5): median `13.63ms`, p95 `14.777ms`
+- `build_and_verify_portable_bundle` (SHA-256 + Ed25519): median `6.374ms`, p95 `7.313ms`
+- `games_engine` (Min-Heap Prioritization + Static Eval): median `0.018ms`, p95 `0.026ms`

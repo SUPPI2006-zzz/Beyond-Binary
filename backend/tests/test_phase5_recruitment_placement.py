@@ -36,7 +36,7 @@ def test_recruiter_dashboard_blind_mode_bulk_pipeline_and_ranking_override(app):
     row = next(a for a in d["applications"] if a["application_id"] == app_id)
     assert row["identity_masked"] is True
     assert row["learner_id"] is None
-    assert row["candidate_id"] == "CAND-L050"
+    assert row["candidate_id"].startswith("BLIND-") and "L050" not in row["candidate_id"]
 
     # Bulk pipeline transition
     bulk = client.post("/api/recruiters/REC01/pipeline/bulk", json={"application_ids": [app_id], "stage": "shortlisted"})

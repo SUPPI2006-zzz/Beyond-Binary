@@ -792,11 +792,12 @@ def get_recruiter_dashboard(recruiter_id: str):
             )
             by_stage[st] = by_stage.get(st, 0) + 1
             post = posting_by_id.get(a["posting_id"], {})
+            from backend.services.blind_alias import opaque_blind_id
             app_rows.append({
                 "application_id": a["id"],
                 "posting_id": a["posting_id"],
                 "posting_title": post.get("title", a["posting_id"]),
-                "candidate_id": f"CAND-{a['learner_id']}" if blind_review else a["learner_id"],
+                "candidate_id": opaque_blind_id(a["learner_id"]) if blind_review else a["learner_id"],
                 "learner_id": None if blind_review else a["learner_id"],
                 "identity_masked": blind_review,
                 "pipeline_stage": st,

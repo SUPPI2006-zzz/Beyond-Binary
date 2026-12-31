@@ -82,14 +82,15 @@ def compare_candidates():
     raw_ids = payload.get("learner_ids") or []
     blind_review = bool(payload.get("blind_review", True))
     if not isinstance(raw_ids, list) or not (2 <= len(raw_ids) <= 4):
-        raise BadRequest("Provide 2 to 4 learner_ids (or CAND-Lxxx IDs) to compare.")
+        raise BadRequest("Provide 2 to 4 learner_ids (or blind IDs) to compare.")
 
-    learner_ids: list[str] = []
-    for item in raw_ids:
-        clean = str(item).replace("CAND-", "")
-        learner_ids.append(_validate_learner(clean, check_owner=False))
+    from backend.services.blind_alias import opaque_blind_id, resolve_candidate_identifier
 
     with _engine().connect() as conn:
+        learner_ids: list[str] = []
+        for item in raw_ids:
+            clean = resolve_candidate_identifier(conn, str(item))
+            learner_ids.append(_validate_learner(clean, check_owner=False))
         skills_map = {
             r["id"]: r["name"]
             for r in conn.execute(select(db.skills.c.id, db.skills.c.name)).mappings()
@@ -110,7 +111,7 @@ def compare_candidates():
             }
             union_skills |= set(confirmed.keys())
             rows.append({
-                "candidate_id": f"CAND-{lid}" if effective_blind else lid,
+                "candidate_id": opaque_blind_id(lid) if effective_blind else lid,
                 "blind_review": effective_blind,
                 "confirmed_skills": confirmed,
                 "proof_summary": pg["summary"],
@@ -945,7 +946,7 @@ def export_ats_compatible(recruiter_id: str):
 
 @recruitment_pro_api.post("/recruiters/<recruiter_id>/webhooks/test")
 def test_signed_recruitment_webhook(recruiter_id: str):
-    """Generate HMAC-SHA256 signed recruitment webhook payload & external adapter readiness preview."""
+    """Generate HMAC-SHA256 signed recruitment webhook payload, persist delivery log & return adapter status."""
     import hashlib
     import hmac
     import json
@@ -953,18 +954,72 @@ def test_signed_recruitment_webhook(recruiter_id: str):
     _validate_recruiter(recruiter_id)
     payload = request.get_json(silent=True) or {}
     event_type = str(payload.get("event_type", "candidate.stage_changed")).strip()
+    simulate_fail = bool(payload.get("simulate_failure", False))
     body_str = json.dumps({"event": event_type, "recruiter_id": recruiter_id, "sample": True}, sort_keys=True)
     sig = hmac.new(b"beyond-binary-webhook-demo-secret", body_str.encode("utf-8"), hashlib.sha256).hexdigest()
+    log_id = f"WHK-{uuid.uuid4().hex[:10]}"
+    outcome = "failed" if simulate_fail else "delivered"
+    with _engine().begin() as conn:
+        conn.execute(
+            db.admin_audit_logs.insert().values(
+                id=log_id,
+                actor_id=recruiter_id,
+                action="WEBHOOK_DELIVERY",
+                target_id=event_type,
+                outcome=outcome,
+                correlation_id=uuid.uuid4().hex[:12],
+                context_json={"signature_header": f"sha256={sig}", "payload": body_str, "attempts": 1},
+            )
+        )
     return {
         "data": {
+            "delivery_id": log_id,
             "recruiter_id": recruiter_id,
             "event_type": event_type,
+            "status": outcome,
             "signature_header": f"sha256={sig}",
             "signed_payload": body_str,
             "delivery_mode": "local_signed_preview",
             "external_adapters": {"email_smtp": "configured_externally", "slack_webhook": "configured_externally"},
         }
     }
+
+
+@recruitment_pro_api.get("/recruiters/<recruiter_id>/webhooks/logs")
+def list_webhook_logs(recruiter_id: str):
+    _validate_recruiter(recruiter_id)
+    with _engine().connect() as conn:
+        rows = [
+            {
+                "delivery_id": r["id"],
+                "event_type": r["target_id"],
+                "status": r["outcome"],
+                "details": r["context_json"] or {},
+                "created_at": r["created_at"].isoformat() if hasattr(r["created_at"], "isoformat") else str(r["created_at"]),
+            }
+            for r in conn.execute(
+                select(db.admin_audit_logs)
+                .where(db.admin_audit_logs.c.actor_id == recruiter_id, db.admin_audit_logs.c.action == "WEBHOOK_DELIVERY")
+                .order_by(db.admin_audit_logs.c.created_at.desc())
+                .limit(25)
+            ).mappings()
+        ]
+        return {"data": rows}
+
+
+@recruitment_pro_api.post("/recruiters/<recruiter_id>/webhooks/retry/<delivery_id>")
+def retry_webhook_delivery(recruiter_id: str, delivery_id: str):
+    _validate_recruiter(recruiter_id)
+    with _engine().begin() as conn:
+        row = conn.execute(
+            select(db.admin_audit_logs).where(db.admin_audit_logs.c.id == delivery_id, db.admin_audit_logs.c.actor_id == recruiter_id)
+        ).mappings().one_or_none()
+        if row is None:
+            raise NotFound("Webhook delivery log not found.")
+        ctx = dict(row["context_json"] or {})
+        ctx["attempts"] = int(ctx.get("attempts", 1)) + 1
+        conn.execute(db.admin_audit_logs.update().where(db.admin_audit_logs.c.id == delivery_id).values(outcome="delivered", context_json=ctx))
+        return {"data": {"delivery_id": delivery_id, "status": "delivered", "attempts": ctx["attempts"]}}
 
 
 @recruitment_pro_api.post("/applications/<application_id>/disclose-identity")

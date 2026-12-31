@@ -20,3 +20,7 @@
 | **Android TWA Distribution Project** | Unbuilt configuration only (JDK 17+ / Android SDK unavailable) | `android/{twa-manifest.json,app/build.gradle,app/src/main/AndroidManifest.xml}`, `ANDROID_BUILD_GUIDE.md` | Configuration validated; APK/AAB build pending external SDK |
 | **Personalized AI Career Mentor (10 Modes + Memory + RAG)** | Fully implemented and verified | `backend/services/mentor_planner.py`, `backend/routes/mentor.py`, `frontend/src/pages/MentorPage.jsx` | `test_phase6_5b_mentor.py`, `phase6_5b_mentor_ui.test.jsx`, `phase6_5b_mentor.spec.mjs` |
 | **Exam-Aware Roadmap, Course Expiry Optimizer & Independent DSA** | Fully implemented and verified | `backend/models/schema.py` (7 tables), `backend/services/mentor_planner.py`, `frontend/src/pages/MentorPage.jsx` | `test_phase6_5b_mentor.py`, `phase6_5b_mentor.spec.mjs` |
+
+
+## Phase 6.5C Update
+- Closed internal parity gaps on hybrid RAG (query rewriting, RRF, private doc isolation, SSE streaming, token/cost summary), opaque HMAC-SHA256 blind recruitment aliases (`BLIND-<8 hex>`), persisted webhook delivery logs + retry, server-side idempotency, and UI wiring for all 18 original innovations and Parsons/slider assessment items.

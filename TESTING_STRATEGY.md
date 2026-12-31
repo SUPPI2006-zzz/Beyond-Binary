@@ -54,3 +54,11 @@ Every push and pull request to `main` runs without error-swallowing (`|| echo` r
 2. `npm run lint`
 3. `npm test`
 4. `npm run build`
+
+
+## Phase 6.5C Verification Results
+- **Backend (`pytest backend/tests -v -rs`)**: 105 passed, 0 failed, 0 skipped (44.30s), including `test_phase6_5c_hardening.py` (RAG rewrite/RRF/private-doc isolation/SSE/summary, opaque blind aliases & webhook logs/retry, idempotency key, DB upgrade & backup/restore).
+- **Frontend (`eslint src`)**: 0 errors, 0 warnings.
+- **Frontend (`vitest run`)**: 14 test files, 36 tests passed, 0 failed.
+- **Production Build (`vite build`)**: Built 3331 modules cleanly in 16.70s.
+- **End-to-End (`playwright test --workers=1`)**: 10/10 specs passed against isolated scratch SQLite DB + threaded Flask + Vite preview.
